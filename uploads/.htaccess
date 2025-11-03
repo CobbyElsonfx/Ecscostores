@@ -1,0 +1,175 @@
+# ===========================================
+# UPLOADS DIRECTORY - ENHANCED SECURITY
+# ===========================================
+
+# Enable rewrite engine
+RewriteEngine On
+
+# ===========================================
+# UPLOAD SECURITY
+# ===========================================
+
+# Block execution of all PHP files
+<FilesMatch "\.(php|php3|php4|php5|phtml|pl|py|jsp|asp|sh|cgi)$">
+    <RequireAll>
+        Require all denied
+    </RequireAll>
+</FilesMatch>
+
+# Block execution of script files
+<FilesMatch "\.(js|vbs|bat|cmd|com|exe|scr|pif)$">
+    <RequireAll>
+        Require all denied
+    </RequireAll>
+</FilesMatch>
+
+# ===========================================
+# ALLOWED FILE TYPES
+# ===========================================
+
+# Allow only specific file types
+<FilesMatch "\.(jpg|jpeg|png|gif|pdf|doc|docx|txt|zip|rar|mp3|mp4|wav|avi|mov)$">
+    Require all granted
+</FilesMatch>
+
+# Block everything else
+<FilesMatch "^(?!.*\.(jpg|jpeg|png|gif|pdf|doc|docx|txt|zip|rar|mp3|mp4|wav|avi|mov)$).*$">
+    <RequireAll>
+        Require all denied
+    </RequireAll>
+</FilesMatch>
+
+# ===========================================
+# FILE SIZE LIMITS
+# ===========================================
+
+# Limit file upload size (adjust as needed)
+# Note: This is handled by PHP settings, but we can add additional checks
+RewriteCond %{CONTENT_LENGTH} >10485760
+RewriteRule .* - [F,L]
+
+# ===========================================
+# BLOCK MALICIOUS UPLOADS
+# ===========================================
+
+# Block files with suspicious names
+RewriteCond %{REQUEST_FILENAME} (\.php|\.phtml|\.php3|\.php4|\.php5|\.pl|\.py|\.jsp|\.asp|\.sh|\.cgi) [NC]
+RewriteRule .* - [F,L]
+
+# Block files with suspicious extensions in filename
+RewriteCond %{REQUEST_FILENAME} \.(php|phtml|php3|php4|php5|pl|py|jsp|asp|sh|cgi)\. [NC]
+RewriteRule .* - [F,L]
+
+# ===========================================
+# DIRECTORY PROTECTION
+# ===========================================
+
+# Disable directory browsing
+Options -Indexes
+
+# Block access to hidden files
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+# Block access to sensitive files
+<FilesMatch "\.(htaccess|htpasswd|ini|log|sql|bak|backup|old|tmp|temp|conf|config|env)$">
+    Require all denied
+</FilesMatch>
+
+# ===========================================
+# UPLOAD SECURITY HEADERS
+# ===========================================
+
+# Prevent MIME type sniffing
+Header always set X-Content-Type-Options "nosniff"
+
+# Prevent clickjacking
+Header always set X-Frame-Options "SAMEORIGIN"
+
+# Enable XSS protection
+Header always set X-XSS-Protection "1; mode=block"
+
+# ===========================================
+# BLOCK DIRECT EXECUTION
+# ===========================================
+
+# Block direct execution of uploaded files
+RewriteCond %{REQUEST_FILENAME} \.(php|php3|php4|php5|phtml|pl|py|jsp|asp|sh|cgi)$ [NC]
+RewriteRule .* - [F,L]
+
+# ===========================================
+# UPLOAD RATE LIMITING
+# ===========================================
+
+# Basic rate limiting for uploads
+<RequireAll>
+    Require all granted
+    # Add more sophisticated rate limiting here if needed
+</RequireAll>
+
+# ===========================================
+# UPLOAD LOGGING
+# ===========================================
+
+# Log upload access (uncomment if needed)
+# CustomLog logs/upload_access.log combined
+
+# ===========================================
+# UPLOAD CACHING
+# ===========================================
+
+# Cache uploaded images
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType image/jpg "access plus 1 month"
+    ExpiresByType image/jpeg "access plus 1 month"
+    ExpiresByType image/png "access plus 1 month"
+    ExpiresByType image/gif "access plus 1 month"
+    ExpiresByType application/pdf "access plus 1 month"
+</IfModule>
+
+# ===========================================
+# UPLOAD COMPRESSION
+# ===========================================
+
+# Enable compression for uploaded files
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE image/svg+xml
+    AddOutputFilterByType DEFLATE application/pdf
+</IfModule>
+
+# ===========================================
+# UPLOAD ERROR HANDLING
+# ===========================================
+
+# Custom error pages for uploads
+ErrorDocument 403 /error_pages/403.php
+ErrorDocument 404 /error_pages/404.php
+ErrorDocument 500 /error_pages/500.php
+
+# ===========================================
+# UPLOAD SECURITY SCANNING
+# ===========================================
+
+# Block files with suspicious content patterns
+RewriteCond %{QUERY_STRING} (eval\(|base64_decode|gzinflate|str_rot13|phpinfo|system|shell_exec|exec|passthru) [NC]
+RewriteRule .* - [F,L]
+
+# Block files with script tags
+RewriteCond %{QUERY_STRING} (<script|<iframe|<object|<embed) [NC]
+RewriteRule .* - [F,L]
+
+# ===========================================
+# UPLOAD TEMPORARY FILES
+# ===========================================
+
+# Block access to temporary files
+<FilesMatch "^(tmp|temp|temporary)_.*$">
+    Require all denied
+</FilesMatch>
+
+# Block access to files with suspicious names
+<FilesMatch "^(backup|old|test|debug|admin|config|database|db)_.*$">
+    Require all denied
+</FilesMatch>

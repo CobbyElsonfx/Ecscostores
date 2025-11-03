@@ -1,0 +1,207 @@
+<?php
+/**
+ * Payment Gateway Router
+ * Routes payments to the active payment gateway (Paystack or Moolre)
+ */
+
+require_once 'config.php';
+require_once 'config_moolre.php';
+
+// Get payment parameters
+$reference = isset($_GET['ref']) ? trim($_GET['ref']) : '';
+$amountKobo = isset($_GET['amount']) ? intval($_GET['amount']) : 0; // Amount in minor units (pesewas/kobo)
+$email = isset($_GET['email']) ? trim($_GET['email']) : '';
+$phone = isset($_GET['phone']) ? trim($_GET['phone']) : '';
+$paymentType = isset($_GET['type']) ? trim($_GET['type']) : 'bundle';
+$userId = isset($_GET['user_id']) ? intval($_GET['user_id']) : (isset($_SESSION['user_id']) ? intval($_SESSION['user_id']) : 0);
+
+// Basic validation
+if ($reference === '' || $amountKobo <= 0) {
+    http_response_code(400);
+    echo 'Invalid payment initialization parameters';
+    exit;
+}
+
+// If phone or email is missing, try to fetch from database based on payment type
+if (empty($phone) || empty($email)) {
+    $fetchedData = fetchPaymentContactInfo($conn, $reference, $paymentType, $userId);
+    if (empty($phone) && !empty($fetchedData['phone'])) {
+        $phone = $fetchedData['phone'];
+    }
+    if (empty($email) && !empty($fetchedData['email'])) {
+        $email = $fetchedData['email'];
+    }
+}
+
+// Get active payment gateway from configuration
+$activeGateway = getActivePaymentGateway();
+
+// Log the routing decision
+error_log("Payment routing: Gateway=$activeGateway, Reference=$reference, Amount=$amountKobo, Type=$paymentType");
+
+// Route to appropriate gateway
+if ($activeGateway === 'moolre') {
+    // Moolre requires phone number
+    if (empty($phone)) {
+        http_response_code(400);
+        echo '<!DOCTYPE html>
+        <html>
+        <head>
+            <title>Payment Error</title>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+        </head>
+        <body class="bg-gray-100">
+            <div class="min-h-screen flex items-center justify-center p-4">
+                <div class="max-w-md w-full bg-white rounded-lg shadow-lg p-6">
+                    <div class="text-center">
+                        <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100">
+                            <svg class="h-6 w-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                            </svg>
+                        </div>
+                        <h3 class="mt-4 text-lg font-medium text-gray-900">Phone Number Required</h3>
+                        <p class="mt-2 text-sm text-gray-500">A valid phone number is required for Mobile Money payment.</p>
+                        <button onclick="window.history.back()" class="mt-4 bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700">
+                            Go Back
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </body>
+        </html>';
+        exit;
+    }
+    
+    // Normalize phone number for Moolre (remove +233 country code if present)
+    $normalizedPhone = normalizeGhanaPhoneNumber($phone);
+    
+    // Route to Moolre
+    $redirectUrl = 'moolre_redirect.php?' . http_build_query([
+        'ref' => $reference,
+        'amount' => $amountKobo,
+        'phone' => $normalizedPhone,
+        'type' => $paymentType
+    ]);
+    
+    header('Location: ' . $redirectUrl);
+    exit;
+} else {
+    // Default to Paystack
+    $redirectUrl = 'paystack_redirect.php?' . http_build_query([
+        'ref' => $reference,
+        'amount' => $amountKobo,
+        'email' => $email,
+        'type' => $paymentType
+    ]);
+    
+    header('Location: ' . $redirectUrl);
+    exit;
+}
+
+/**
+ * Fetch payment contact info (phone and email) based on payment type
+ * 
+ * @param mysqli $conn Database connection
+ * @param string $reference Payment reference
+ * @param string $paymentType Type of payment
+ * @param int $userId User ID
+ * @return array Array with 'phone' and 'email' keys
+ */
+function fetchPaymentContactInfo($conn, $reference, $paymentType, $userId) {
+    $result = ['phone' => '', 'email' => ''];
+    
+    try {
+        switch ($paymentType) {
+            case 'afa_registration':
+            case 'public_afa_registration':
+                // Get phone from afa_registrations table using payment_reference
+                $table = ($paymentType === 'public_afa_registration') ? 'public_afa_registrations' : 'afa_registrations';
+                $stmt = $conn->prepare("SELECT phone_number FROM $table WHERE payment_reference = ? LIMIT 1");
+                $stmt->bind_param("s", $reference);
+                $stmt->execute();
+                $data = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                
+                if ($data) {
+                    $result['phone'] = $data['phone_number'];
+                }
+                break;
+                
+            case 'topup':
+                // Get email and phone (if exists) from agents table using user_id
+                if ($userId > 0) {
+                    $stmt = $conn->prepare("SELECT email, phone FROM agents WHERE id = ? LIMIT 1");
+                    $stmt->bind_param("i", $userId);
+                    $stmt->execute();
+                    $data = $stmt->get_result()->fetch_assoc();
+                    $stmt->close();
+                    
+                    if ($data) {
+                        $result['email'] = $data['email'];
+                        $result['phone'] = $data['phone'] ?? '';
+                    }
+                }
+                break;
+                
+            case 'bundle':
+            case 'dstv':
+            case 'waec':
+                // Get phone from orders table using reference
+                $stmt = $conn->prepare("SELECT beneficiary_number, user_email FROM orders WHERE reference = ? LIMIT 1");
+                $stmt->bind_param("s", $reference);
+                $stmt->execute();
+                $data = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                
+                if ($data) {
+                    $result['phone'] = $data['beneficiary_number'];
+                    $result['email'] = $data['user_email'];
+                }
+                break;
+                
+            case 'subscription':
+                // Get phone from user or subscription table
+                if ($userId > 0) {
+                    $stmt = $conn->prepare("SELECT email, phone FROM agents WHERE id = ? LIMIT 1");
+                    $stmt->bind_param("i", $userId);
+                    $stmt->execute();
+                    $data = $stmt->get_result()->fetch_assoc();
+                    $stmt->close();
+                    
+                    if ($data) {
+                        $result['email'] = $data['email'];
+                        $result['phone'] = $data['phone'] ?? '';
+                    }
+                }
+                break;
+        }
+    } catch (Exception $e) {
+        error_log("Error fetching payment contact info: " . $e->getMessage());
+    }
+    
+    return $result;
+}
+
+/**
+ * Normalize Ghana phone number for Moolre API
+ * Moolre expects format: 0XXXXXXXXX (10 digits starting with 0)
+ */
+function normalizeGhanaPhoneNumber($phone) {
+    // Remove all non-digit characters
+    $phone = preg_replace('/[^0-9]/', '', $phone);
+    
+    // Remove country code (233) if present
+    if (substr($phone, 0, 3) === '233') {
+        $phone = '0' . substr($phone, 3);
+    }
+    
+    // Ensure it starts with 0
+    if (substr($phone, 0, 1) !== '0') {
+        $phone = '0' . $phone;
+    }
+    
+    return $phone;
+}
+

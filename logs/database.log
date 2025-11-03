@@ -1,0 +1,2 @@
+[2025-10-26 13:25:57] Database connection error: Variable 'sql_mode' can't be set to the value of 'NO_AUTO_CREATE_USER'
+[2025-10-26 13:34:10] Database connection error: Variable 'sql_mode' can't be set to the value of 'NO_AUTO_CREATE_USER'

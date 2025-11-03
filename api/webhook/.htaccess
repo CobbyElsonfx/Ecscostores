@@ -1,0 +1,25 @@
+# Webhook Directory - Bypass Bot Protection
+# This file allows webhook requests to bypass reCAPTCHA and bot protection
+
+# Allow all requests to this directory
+Require all granted
+
+# Disable rewrite engine for this directory
+RewriteEngine Off
+
+# Allow POST requests specifically
+<Limit POST>
+    Require all granted
+</Limit>
+
+# Disable any security plugins for this directory
+<IfModule mod_security.c>
+    SecRuleEngine Off
+</IfModule>
+
+# Allow specific User-Agent for webhook
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{HTTP_USER_AGENT} "DataBundleHub-Webhook" [NC]
+    RewriteRule .* - [E=no-gzip:1]
+</IfModule>

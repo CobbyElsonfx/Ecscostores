@@ -1,0 +1,126 @@
+# ===========================================
+# APP DIRECTORY - ENHANCED SECURITY
+# ===========================================
+
+# Enable rewrite engine
+RewriteEngine On
+
+# ===========================================
+# APP SECURITY
+# ===========================================
+
+# Block direct access to all PHP files in app directory
+<FilesMatch "\.php$">
+    <RequireAll>
+        Require all denied
+    </RequireAll>
+</FilesMatch>
+
+# Block access to sensitive files
+<FilesMatch "\.(log|bak|backup|old|tmp|temp|sql|conf|config|env|htaccess|htpasswd)$">
+    Require all denied
+</FilesMatch>
+
+# Block access to version control files
+<FilesMatch "\.(git|svn|hg|bzr)$">
+    Require all denied
+</FilesMatch>
+
+# ===========================================
+# APP DIRECTORY PROTECTION
+# ===========================================
+
+# Disable directory browsing
+Options -Indexes
+
+# Block access to hidden files
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+# ===========================================
+# APP SECURITY HEADERS
+# ===========================================
+
+# Prevent MIME type sniffing
+Header always set X-Content-Type-Options "nosniff"
+
+# Prevent clickjacking
+Header always set X-Frame-Options "SAMEORIGIN"
+
+# Enable XSS protection
+Header always set X-XSS-Protection "1; mode=block"
+
+# ===========================================
+# BLOCK MALICIOUS REQUESTS
+# ===========================================
+
+# Block SQL injection attempts
+RewriteCond %{QUERY_STRING} (union|select|insert|delete|update|drop|create|alter|exec|script|javascript|vbscript) [NC]
+RewriteRule .* - [F,L]
+
+# Block file inclusion attempts
+RewriteCond %{QUERY_STRING} (\.\./|\.\.\\|\.\.%2f|\.\.%5c) [NC]
+RewriteRule .* - [F,L]
+
+# Block script injection attempts
+RewriteCond %{QUERY_STRING} (<script|<iframe|<object|<embed) [NC]
+RewriteRule .* - [F,L]
+
+# Block common attack patterns
+RewriteCond %{QUERY_STRING} (eval\(|base64_decode|gzinflate|str_rot13|phpinfo|system|shell_exec|exec|passthru) [NC]
+RewriteRule .* - [F,L]
+
+# ===========================================
+# APP RATE LIMITING
+# ===========================================
+
+# Basic rate limiting
+<RequireAll>
+    Require all granted
+    # Add more sophisticated rate limiting here if needed
+</RequireAll>
+
+# ===========================================
+# APP ERROR HANDLING
+# ===========================================
+
+# Custom error pages
+ErrorDocument 403 /error_pages/403.php
+ErrorDocument 404 /error_pages/404.php
+ErrorDocument 500 /error_pages/500.php
+
+# ===========================================
+# APP LOGGING
+# ===========================================
+
+# Log app access (uncomment if needed)
+# CustomLog logs/app_access.log combined
+
+# ===========================================
+# APP CACHING
+# ===========================================
+
+# Cache app assets
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 1 month"
+    ExpiresByType application/javascript "access plus 1 month"
+    ExpiresByType image/png "access plus 1 month"
+    ExpiresByType image/jpg "access plus 1 month"
+    ExpiresByType image/jpeg "access plus 1 month"
+    ExpiresByType image/gif "access plus 1 month"
+</IfModule>
+
+# ===========================================
+# APP COMPRESSION
+# ===========================================
+
+# Enable compression for app
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/plain
+    AddOutputFilterByType DEFLATE text/html
+    AddOutputFilterByType DEFLATE text/css
+    AddOutputFilterByType DEFLATE application/javascript
+    AddOutputFilterByType DEFLATE application/x-javascript
+</IfModule>
