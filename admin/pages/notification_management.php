@@ -172,7 +172,7 @@ $emailConfig = array_merge([
     'smtp_username' => '',
     'smtp_password' => '',
     'from_email' => '',
-    'from_name' => 'Smartdatalink'
+    'from_name' => 'Escostores'
 ], $emailConfig);
 ?>
 
@@ -580,7 +580,7 @@ $emailConfig = array_merge([
             
             <div>
                             <label class="block text-sm font-medium text-gray-700 mb-2">From Name *</label>
-                            <input type="text" name="email_from_name" value="<?php echo htmlspecialchars($emailConfig['from_name']); ?>" class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent" placeholder="Smartdatalink" required>
+                            <input type="text" name="email_from_name" value="<?php echo htmlspecialchars($emailConfig['from_name']); ?>" class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent" placeholder="Escostores" required>
                             <p class="text-xs text-gray-500 mt-1">Display name that will appear as sender</p>
             </div>
         </div>
@@ -617,7 +617,7 @@ $emailConfig = array_merge([
 </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-2">Message *</label>
-                            <textarea name="test_email_message" rows="4" class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent" required>This is a test email from Smartdatalink notification system. If you receive this email, your SMTP configuration is working correctly!</textarea>
+                            <textarea name="test_email_message" rows="4" class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent" required>This is a test email from Escostores notification system. If you receive this email, your SMTP configuration is working correctly!</textarea>
                             <p class="text-xs text-gray-500 mt-1">Message content for the test email</p>
                     </div>
                         <button type="submit" class="bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 transition-colors">

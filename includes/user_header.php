@@ -13,11 +13,6 @@
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#0ea5e9">
     
-    <!-- Favicon -->
-    <link rel="icon" type="image/x-icon" href="../assets/images/logo.JPG">
-    <link rel="shortcut icon" type="image/x-icon" href="../assets/images/logo.JPG">
-    <link rel="apple-touch-icon" href="../assets/images/logo.JPG">
-    
     <meta property="og:title" content="<?php echo $pageTitle; ?> | Escostores Agent Portal">
     <meta property="og:description" content="Escostores Agent Portal - Professional data bundle management platform">
     <meta property="og:type" content="website">

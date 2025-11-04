@@ -19,11 +19,6 @@ if (!isset($page_description)) {
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#1f2937">
     
-    <!-- Favicon -->
-    <link rel="icon" type="image/x-icon" href="../assets/images/logo.JPG">
-    <link rel="shortcut icon" type="image/x-icon" href="../assets/images/logo.JPG">
-    <link rel="apple-touch-icon" href="../assets/images/logo.JPG">
-    
     <meta property="og:title" content="<?= htmlspecialchars($page_title) ?> - Escostores Admin">
     <meta property="og:description" content="Escostores Admin Panel - Manage your data bundle platform">
     <meta property="og:type" content="website">
@@ -304,10 +299,24 @@ if (!isset($page_description)) {
         .dropdown-content.show {
             max-height: 500px;
             transition: max-height 0.3s ease-in;
+            overflow-y: auto;
+            overflow-x: hidden;
         }
         
         .dropdown-content.hidden {
             max-height: 0;
+        }
+        
+        /* Ensure dropdown items are visible */
+        .dropdown-content a {
+            font-size: 0.75rem;
+            padding: 0.5rem 0.75rem;
+            white-space: nowrap;
+            min-height: 2.5rem;
+        }
+        
+        .dropdown-content a:hover {
+            background-color: rgba(55, 65, 81, 0.2) !important;
         }
         
         .dropdown-chevron {
@@ -321,16 +330,6 @@ if (!isset($page_description)) {
         /* Dropdown button hover effects */
         .dropdown-group button:hover {
             background-color: rgba(55, 65, 81, 0.3) !important;
-        }
-        
-        /* Sub-menu item styling */
-        .dropdown-content a {
-            font-size: 0.75rem;
-            padding: 0.5rem 0.75rem;
-        }
-        
-        .dropdown-content a:hover {
-            background-color: rgba(55, 65, 81, 0.2) !important;
         }
     </style>
 </head>
@@ -376,8 +375,8 @@ if (!isset($page_description)) {
         </div>
 
         <!-- Navigation -->
-        <div class="flex-1 overflow-y-auto px-4 custom-scrollbar">
-            <nav class="space-y-1">
+        <div class="flex-1 overflow-y-auto px-4 custom-scrollbar pb-4">
+            <nav class="space-y-1 pb-4">
                 <!-- Dashboard -->
                 <a href="index.php" class="sidebar-nav-item flex items-center space-x-3 px-3 py-2.5 text-gray-300 hover:text-white hover:bg-gray-700/30 rounded-lg transition-all duration-200 group">
                     <i class="fas fa-tachometer-alt w-4 text-sm"></i>
@@ -648,6 +647,18 @@ if (!isset($page_description)) {
                 dropdown.classList.remove('hidden');
                 dropdown.classList.add('show');
                 chevron.classList.add('rotated');
+                
+                // Scroll dropdown into view if it's near the bottom
+                setTimeout(() => {
+                    const dropdownGroup = dropdown.closest('.dropdown-group');
+                    if (dropdownGroup) {
+                        const rect = dropdownGroup.getBoundingClientRect();
+                        const sidebarNav = document.querySelector('.flex-1.overflow-y-auto');
+                        if (sidebarNav && rect.bottom > window.innerHeight - 50) {
+                            dropdownGroup.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                        }
+                    }
+                }, 100);
             } else {
                 // Close the dropdown
                 dropdown.classList.add('hidden');

@@ -113,7 +113,7 @@ foreach ($orders as $order) {
         'http' => [
             'timeout' => 10,
             'method' => 'GET',
-            'user_agent' => 'BunlesHub-Cron/1.0'
+            'user_agent' => 'Escostores-Cron/1.0'
         ]
     ]);
     
@@ -146,7 +146,7 @@ foreach ($orders as $order) {
         
         cronLog("Status mapping - External: '$externalStatus' -> Internal: '$mappedStatus' | Current: '$currentStatus'", 'INFO');
         
-        // If status is different, update BunlesHub
+        // If status is different, update Escostores
         if ($currentStatusLower !== $mappedStatusLower) {
             // Update status in agent_orders table
             $updateStmt = $conn->prepare("UPDATE agent_orders SET status = ?, status_updated_at = NOW() WHERE id = ?");

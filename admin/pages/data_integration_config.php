@@ -89,7 +89,7 @@ if (!$config) {
     // Generate webhook URL based on current domain
     $protocol = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http';
     $host = $_SERVER['HTTP_HOST'];
-    $webhook_url = $protocol . '://' . $host . '/bunleshub/api/webhook/data_status_update.php';
+    $webhook_url = $protocol . '://' . $host . '/escostores/api/webhook/data_status_update.php';
     
     $config = [
         'data_website_url' => '',
@@ -171,7 +171,7 @@ if (!$config) {
                         <li>Enable the integration</li>
                         <li>Set up a cron job to run the status checker every 5 minutes:
                             <code class="block mt-2 p-2 bg-gray-100 rounded text-xs">
-                                */5 * * * * /usr/bin/php /path/to/bunleshub/api/check_data_order_status.php
+                                */5 * * * * /usr/bin/php /path/to/escostores/api/check_data_order_status.php
                             </code>
                         </li>
                     </ol>

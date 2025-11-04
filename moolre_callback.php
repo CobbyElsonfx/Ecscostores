@@ -463,8 +463,8 @@ function updateOrderStatus($conn, $reference, $status, $transactionData) {
     // SECURITY: Check if payment_reference column exists (cache result to avoid repeated queries)
     static $hasPaymentRefColumn = null;
     if ($hasPaymentRefColumn === null) {
-        $checkColumn = $conn->query("SHOW COLUMNS FROM orders_payments LIKE 'payment_reference'");
-        $hasPaymentRefColumn = $checkColumn && $checkColumn->num_rows > 0;
+    $checkColumn = $conn->query("SHOW COLUMNS FROM orders_payments LIKE 'payment_reference'");
+    $hasPaymentRefColumn = $checkColumn && $checkColumn->num_rows > 0;
     }
     
     // Try payment_reference first if column exists, then fall back to ID if reference is numeric
@@ -475,8 +475,8 @@ function updateOrderStatus($conn, $reference, $status, $transactionData) {
             $referenceId = intval($reference);
             $stmt->bind_param("si", $reference, $referenceId);
         } else {
-            $stmt = $conn->prepare("SELECT id, user_id, total_amount, payment_status FROM orders_payments WHERE payment_reference = ?");
-            $stmt->bind_param("s", $reference);
+        $stmt = $conn->prepare("SELECT id, user_id, total_amount, payment_status FROM orders_payments WHERE payment_reference = ?");
+        $stmt->bind_param("s", $reference);
         }
     } else {
         // Column doesn't exist, only check by ID (must be numeric)
@@ -489,9 +489,9 @@ function updateOrderStatus($conn, $reference, $status, $transactionData) {
     }
     $stmt->execute();
     $result = $stmt->get_result();
-    $payment = $result->fetch_assoc();
+        $payment = $result->fetch_assoc();
     $stmt->close();
-    
+        
     if ($result->num_rows > 0 && $payment) {
         // Record exists - process normally
         // SECURITY: Check if already processed
@@ -761,24 +761,24 @@ function processSuccessfulPayment($conn, $data) {
                 $balanceStmt->execute();
                 $balanceStmt->get_result();
                 $balanceStmt->close();
-                
-                // Update user balance
-                $updateStmt = $conn->prepare("UPDATE agents SET balance = balance + ? WHERE id = ?");
-                $updateStmt->bind_param("di", $amount, $userId);
-                $updateStmt->execute();
-                $updateStmt->close();
-                
-                // Update payment status
+        
+        // Update user balance
+        $updateStmt = $conn->prepare("UPDATE agents SET balance = balance + ? WHERE id = ?");
+        $updateStmt->bind_param("di", $amount, $userId);
+        $updateStmt->execute();
+        $updateStmt->close();
+        
+        // Update payment status
                 $updateStmt = $conn->prepare("UPDATE orders_payments SET payment_status = 'completed', payment_method = 'moolre', payment_reference = ? WHERE id = ? AND payment_status != 'completed'");
-                $updateStmt->bind_param("si", $transactionId, $paymentId);
-                $updateStmt->execute();
-                $updateStmt->close();
-                
-                // Log balance history
+        $updateStmt->bind_param("si", $transactionId, $paymentId);
+        $updateStmt->execute();
+        $updateStmt->close();
+        
+        // Log balance history
                 BalanceHistory::log($conn, $userId, $amount, 'payment', null, $transactionId);
-                
+        
                 $conn->commit();
-                error_log("Moolre Webhook: Updated topup payment $externalRef");
+        error_log("Moolre Webhook: Updated topup payment $externalRef");
             } else {
                 $conn->rollback();
                 error_log("Moolre Webhook: Payment $externalRef already processed (race condition) - preventing duplicate");

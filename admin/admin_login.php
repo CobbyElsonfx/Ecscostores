@@ -69,11 +69,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login'])) {
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#1f2937">
     
-    <!-- Favicon -->
-    <link rel="icon" type="image/x-icon" href="../assets/images/logo.JPG">
-    <link rel="shortcut icon" type="image/x-icon" href="../assets/images/logo.JPG">
-    <link rel="apple-touch-icon" href="../assets/images/logo.JPG">
-    
     <meta property="og:title" content="Admin Login | Escostores">
     <meta property="og:description" content="Secure admin login for Escostores administrative dashboard">
     <meta property="og:type" content="website">

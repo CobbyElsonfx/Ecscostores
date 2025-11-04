@@ -56,11 +56,6 @@ if ($page == 'login.php') {
     <!-- PWA Manifest -->
     <link rel="manifest" href="./manifest.json">
     
-    <!-- Favicon -->
-    <link rel="icon" type="image/x-icon" href="assets/images/logo.JPG">
-    <link rel="shortcut icon" type="image/x-icon" href="assets/images/logo.JPG">
-    <link rel="apple-touch-icon" href="assets/images/logo.JPG">
-    
     <meta property="og:title" content="<?= $title . ' | Escostores' ?>">
     <meta property="og:description" content="Escostores - Ghana's leading data bundle provider. Fast, reliable data delivery for all networks.">
     <meta property="og:type" content="website">
@@ -516,24 +511,237 @@ m
                 
                 // Handle beforeinstallprompt for install banner
                 let deferredPrompt;
+                let installBanner = null;
+                
+                // Detect iOS
+                const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+                const isStandalone = window.matchMedia('(display-mode: standalone)').matches;
+                
+                // Check if already installed (standalone mode)
+                if (isStandalone) {
+                    console.log('[PWA] Running in standalone mode - already installed');
+                } else {
+                    // Check if user has dismissed the prompt before
+                    const installPromptDismissed = localStorage.getItem('pwa_install_prompt_dismissed');
+                    const installPromptShown = sessionStorage.getItem('pwa_install_prompt_shown');
+                    
+                    // For iOS, show banner after a delay
+                    if (isIOS && !installPromptDismissed && !installPromptShown) {
+                        setTimeout(function() {
+                            showInstallBanner();
+                        }, 3000);
+                    }
+                }
+                
                 window.addEventListener('beforeinstallprompt', function(e) {
                     // Prevent Chrome 67 and earlier from automatically showing the prompt
                     e.preventDefault();
                     deferredPrompt = e;
                     
-                    // Show custom install button if needed
-                    // You can create a custom install button and trigger it manually
+                    // Check if user has dismissed the prompt before
+                    const installPromptDismissed = localStorage.getItem('pwa_install_prompt_dismissed');
+                    const installPromptShown = sessionStorage.getItem('pwa_install_prompt_shown');
+                    
+                    // Show install banner if not dismissed and not shown in this session
+                    if (!installPromptDismissed && !installPromptShown) {
+                        showInstallBanner();
+                    }
+                    
                     console.log('[PWA] Install prompt available');
                 });
                 
                 // Track when app is installed
                 window.addEventListener('appinstalled', function() {
                     console.log('[PWA] App installed successfully');
+                    hideInstallBanner();
                     deferredPrompt = null;
+                    localStorage.setItem('pwa_install_prompt_dismissed', 'true');
+                });
+                
+                // Show install banner function
+                function showInstallBanner() {
+                    const banner = document.getElementById('pwa-install-banner');
+                    if (banner) {
+                        // Add delay for first-time visitors (wait 3 seconds after page load)
+                        setTimeout(function() {
+                            banner.classList.remove('hidden');
+                            banner.classList.add('animate-slide-down');
+                            
+                            // Adjust main content padding to account for banner
+                            const mainContent = document.querySelector('.pt-16');
+                            if (mainContent) {
+                                mainContent.style.paddingTop = 'calc(4rem + 60px)'; // 4rem (pt-16) + banner height
+                            }
+                            
+                            sessionStorage.setItem('pwa_install_prompt_shown', 'true');
+                            installBanner = banner;
+                        }, 3000); // Show after 3 seconds
+                    }
+                }
+                
+                // Hide install banner function
+                function hideInstallBanner() {
+                    const banner = document.getElementById('pwa-install-banner');
+                    if (banner) {
+                        banner.classList.add('hidden');
+                        banner.classList.remove('animate-slide-down');
+                        
+                        // Restore main content padding
+                        const mainContent = document.querySelector('.pt-16');
+                        if (mainContent) {
+                            mainContent.style.paddingTop = '';
+                        }
+                    }
+                }
+                
+                // Install app function
+                function installApp() {
+                    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+                    
+                    if (isIOS) {
+                        // iOS Safari - show instructions
+                        const instructions = 'To install this app:\n\n' +
+                            '1. Tap the Share button (square with arrow) at the bottom\n' +
+                            '2. Scroll down and tap "Add to Home Screen"\n' +
+                            '3. Tap "Add" in the top right corner\n\n' +
+                            'The app will then appear on your home screen!';
+                        
+                        if (confirm(instructions)) {
+                            hideInstallBanner();
+                            localStorage.setItem('pwa_install_prompt_dismissed', 'true');
+                        }
+                        return;
+                    }
+                    
+                    if (!deferredPrompt) {
+                        // Fallback for other browsers
+                        alert('Installation prompt is not available at this time. Please check your browser settings or try again later.');
+                        return;
+                    }
+                    
+                    // Show the install prompt
+                    deferredPrompt.prompt();
+                    
+                    // Wait for the user to respond to the prompt
+                    deferredPrompt.userChoice.then(function(choiceResult) {
+                        if (choiceResult.outcome === 'accepted') {
+                            console.log('[PWA] User accepted the install prompt');
+                            hideInstallBanner();
+                            localStorage.setItem('pwa_install_prompt_dismissed', 'true');
+                        } else {
+                            console.log('[PWA] User dismissed the install prompt');
+                        }
+                        deferredPrompt = null;
+                    });
+                }
+                
+                // Dismiss banner function
+                function dismissInstallBanner() {
+                    hideInstallBanner();
+                    localStorage.setItem('pwa_install_prompt_dismissed', 'true');
+                }
+                
+                // Make functions globally available
+                window.installApp = installApp;
+                window.dismissInstallBanner = dismissInstallBanner;
+                
+                // Log PWA installability status for debugging
+                window.addEventListener('load', function() {
+                    setTimeout(function() {
+                        if ('serviceWorker' in navigator) {
+                            navigator.serviceWorker.getRegistration().then(function(registration) {
+                                if (registration) {
+                                    console.log('[PWA] Service Worker is registered');
+                                } else {
+                                    console.warn('[PWA] Service Worker not registered');
+                                }
+                            });
+                        }
+                        
+                        // Check if manifest is loaded
+                        const manifestLink = document.querySelector('link[rel="manifest"]');
+                        if (manifestLink) {
+                            fetch(manifestLink.href)
+                                .then(response => response.json())
+                                .then(manifest => {
+                                    console.log('[PWA] Manifest loaded:', manifest.name);
+                                    console.log('[PWA] Icons:', manifest.icons.length);
+                                    
+                                    // Check if icons are accessible
+                                    manifest.icons.forEach(function(icon, index) {
+                                        const img = new Image();
+                                        img.onload = function() {
+                                            console.log('[PWA] Icon ' + (index + 1) + ' loaded: ' + icon.sizes);
+                                        };
+                                        img.onerror = function() {
+                                            console.warn('[PWA] Icon ' + (index + 1) + ' failed to load: ' + icon.src);
+                                        };
+                                        img.src = icon.src;
+                                    });
+                                })
+                                .catch(error => {
+                                    console.error('[PWA] Manifest load error:', error);
+                                });
+                        }
+                        
+                        // Check installability
+                        if (window.matchMedia('(display-mode: standalone)').matches) {
+                            console.log('[PWA] ✅ App is already installed (standalone mode)');
+                        } else {
+                            console.log('[PWA] ℹ️ App is not installed - install icon should appear in browser');
+                            console.log('[PWA] 💡 The install icon appears automatically when:');
+                            console.log('[PWA]    1. Service worker is registered ✅');
+                            console.log('[PWA]    2. Manifest is valid ✅');
+                            console.log('[PWA]    3. Icons are accessible ✅');
+                            console.log('[PWA]    4. User has engaged with site (visited multiple times)');
+                            console.log('[PWA]    5. Site is served over HTTPS (or localhost)');
+                        }
+                    }, 1000);
                 });
             }
         </script>
+        
+        <style>
+            @keyframes slideDown {
+                from {
+                    transform: translateY(-100%);
+                    opacity: 0;
+                }
+                to {
+                    transform: translateY(0);
+                    opacity: 1;
+                }
+            }
+            .animate-slide-down {
+                animation: slideDown 0.3s ease-out;
+            }
+        </style>
     </header>
+
+    <!-- PWA Install Banner -->
+    <div id="pwa-install-banner" class="hidden fixed top-0 left-0 right-0 z-50 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg" style="margin-top: 64px;">
+        <div class="container mx-auto px-4 py-3">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+                <div class="flex items-center space-x-3 flex-1 min-w-[200px]">
+                    <div class="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center flex-shrink-0">
+                        <i class="fas fa-mobile-alt text-xl"></i>
+                    </div>
+                    <div class="flex-1">
+                        <p class="font-semibold text-sm">Install Escostores App</p>
+                        <p class="text-xs text-blue-100 hidden sm:block">Get faster access and offline features</p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-2 flex-shrink-0">
+                    <button onclick="installApp()" class="px-4 py-2 bg-white text-blue-600 rounded-lg font-semibold text-sm hover:bg-blue-50 transition-colors whitespace-nowrap">
+                        <i class="fas fa-download mr-1"></i><span class="hidden sm:inline">Install</span><span class="sm:hidden">Add</span>
+                    </button>
+                    <button onclick="dismissInstallBanner()" class="w-8 h-8 flex items-center justify-center text-white hover:bg-white/20 rounded-lg transition-colors" aria-label="Dismiss">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- Main Content Wrapper -->
     <div class="pt-16 bg-slate-900">
