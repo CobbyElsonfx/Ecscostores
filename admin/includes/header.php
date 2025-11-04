@@ -450,6 +450,12 @@ if (!isset($page_description)) {
                     <span class="text-sm font-medium">DSTV Orders History</span>
                 </a>
 
+                <!-- DSTV Packages Management -->
+                <a href="index.php?page=dstv_packages_management" class="sidebar-nav-item flex items-center space-x-3 px-3 py-2.5 text-gray-300 hover:text-white hover:bg-gray-700/30 rounded-lg transition-all duration-200 group">
+                    <i class="fas fa-cog w-4 text-sm"></i>
+                    <span class="text-sm font-medium">DSTV Packages</span>
+                </a>
+
                 <!-- Subscription Orders History -->
                 <a href="index.php?page=subscription_orders_history" class="sidebar-nav-item flex items-center space-x-3 px-3 py-2.5 text-gray-300 hover:text-white hover:bg-gray-700/30 rounded-lg transition-all duration-200 group">
                     <i class="fas fa-subscription w-4 text-sm"></i>
@@ -489,6 +495,10 @@ if (!isset($page_description)) {
                         <a href="index.php?page=minimum_topup_config" class="sidebar-nav-item flex items-center space-x-3 px-3 py-2 text-gray-400 hover:text-white hover:bg-gray-700/30 rounded-lg transition-all duration-200 group">
                             <i class="fas fa-coins w-3 text-xs"></i>
                             <span class="text-xs font-medium">Top-up Limits</span>
+                        </a>
+                        <a href="index.php?page=registration_fees_management" class="sidebar-nav-item flex items-center space-x-3 px-3 py-2 text-gray-400 hover:text-white hover:bg-gray-700/30 rounded-lg transition-all duration-200 group">
+                            <i class="fas fa-money-bill-wave w-3 text-xs"></i>
+                            <span class="text-xs font-medium">Registration Fees</span>
                         </a>
                         <a href="index.php?page=afa_settings" class="sidebar-nav-item flex items-center space-x-3 px-3 py-2 text-gray-400 hover:text-white hover:bg-gray-700/30 rounded-lg transition-all duration-200 group">
                             <i class="fas fa-cog w-3 text-xs"></i>

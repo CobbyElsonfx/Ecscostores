@@ -333,12 +333,19 @@ private function sendAdminLoginNotification($admin)
             // Get notification template for admin login
             $template = $this->getAdminNotificationTemplate('admin_login');
             if (!$template) {
-                error_log("Admin login notification template not found");
-                return;
+                // Fallback if template not found
+                error_log("Admin login notification template not found, using fallback");
+                $processedTemplate = [
+                    'sms' => 'Admin Login Alert: ' . $admin['username'] . ' logged in at ' . $notificationData['date'] . ' from IP ' . $notificationData['ip_address'],
+                    'email' => [
+                        'subject' => 'Admin Login Alert - Escostores',
+                        'body' => "Admin Login Alert\n\nUsername: " . $admin['username'] . "\nDate: " . $notificationData['date'] . "\nIP Address: " . $notificationData['ip_address'] . "\nUser Agent: " . $notificationData['user_agent'] . "\n\nThis is an automated security notification."
+                    ]
+                ];
+            } else {
+                // Process template with data
+                $processedTemplate = $this->processAdminTemplate($template, $notificationData, $admin);
             }
-            
-            // Process template with data
-            $processedTemplate = $this->processAdminTemplate($template, $notificationData, $admin);
             
             // Send SMS if enabled and admin has phone number
             if ($this->isSMSEnabled() && !empty($admin['phone'])) {
@@ -366,21 +373,32 @@ private function sendAdminLoginNotification($admin)
     }
     
     /**
-     * Get admin notification template
+     * Get admin notification template (using dynamic template system)
      */
     private function getAdminNotificationTemplate($type)
     {
-        $templates = [
-            'admin_login' => [
-                'sms' => 'Admin Login Alert: {username} logged in at {date} from IP {ip_address}',
-                'email' => [
-                    'subject' => 'Admin Login Alert - Escostores',
-                    'body' => "Admin Login Alert\n\nUsername: {username}\nDate: {date}\nIP Address: {ip_address}\nUser Agent: {user_agent}\n\nThis is an automated security notification."
-                ]
-            ]
+        // Use SMSTemplateManager for dynamic templates
+        require_once __DIR__ . '/SMSTemplateManager.php';
+        $templateManager = new SMSTemplateManager($this->conn);
+        
+        // Map notification type to template type
+        $templateTypeMap = [
+            'admin_login' => 'admin_login_alert'
         ];
         
-        return $templates[$type] ?? null;
+        $templateType = $templateTypeMap[$type] ?? null;
+        if (!$templateType) {
+            return null;
+        }
+        
+        // Get template from database
+        $template = $templateManager->getTemplate($templateType);
+        if (!$template) {
+            // Return null if template not found (fallback will handle)
+            return null;
+        }
+        
+        return $template;
     }
     
     /**
@@ -388,21 +406,26 @@ private function sendAdminLoginNotification($admin)
      */
     private function processAdminTemplate($template, $data, $admin)
     {
-        $processed = $template;
+        // Use SMSTemplateManager to process template
+        require_once __DIR__ . '/SMSTemplateManager.php';
+        $templateManager = new SMSTemplateManager($this->conn);
         
-        // Replace placeholders
-        $replacements = [
-            '{username}' => $admin['username'],
-            '{date}' => $data['date'],
-            '{ip_address}' => $data['ip_address'],
-            '{user_agent}' => $data['user_agent']
+        // Process template with data
+        $processed = $templateManager->processTemplate($template, [
+            'username' => $admin['username'],
+            'date' => $data['date'],
+            'ip_address' => $data['ip_address'],
+            'user_agent' => $data['user_agent'],
+            'site_name' => 'Escostores'
+        ]);
+        
+        return [
+            'sms' => $processed['sms'],
+            'email' => [
+                'subject' => $processed['email_subject'],
+                'body' => $processed['email_body']
+            ]
         ];
-        
-        $processed['sms'] = str_replace(array_keys($replacements), array_values($replacements), $template['sms']);
-        $processed['email']['subject'] = str_replace(array_keys($replacements), array_values($replacements), $template['email']['subject']);
-        $processed['email']['body'] = str_replace(array_keys($replacements), array_values($replacements), $template['email']['body']);
-        
-        return $processed;
     }
     
     /**

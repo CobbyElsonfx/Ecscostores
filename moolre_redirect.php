@@ -55,7 +55,15 @@ if (empty($moolreConfig['username']) || empty($moolreConfig['public_key']) || em
 $callbackBase = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'];
 $callbackPath = rtrim(str_replace('\\', '/', dirname($_SERVER['PHP_SELF'])), '/');
 $callbackUrl = $callbackBase . ($callbackPath ? $callbackPath : '') . '/moolre_callback.php';
-$redirectUrl = $callbackBase . ($callbackPath ? $callbackPath : '') . '/moolre_callback.php';
+// Include reference and email in redirect URL so callback can identify the transaction and user
+$redirectParams = ['ref' => $reference];
+if (!empty($email)) {
+    $redirectParams['email'] = $email;
+}
+if ($paymentType === 'topup' && isset($_SESSION['user_id'])) {
+    $redirectParams['user_id'] = $_SESSION['user_id'];
+}
+$redirectUrl = $callbackBase . ($callbackPath ? $callbackPath : '') . '/moolre_callback.php?' . http_build_query($redirectParams);
 
 // Use email or generate from reference
 $customerEmail = !empty($email) ? $email : 'payment+' . $reference . '@alpha.com';
@@ -72,6 +80,19 @@ $payload = [
     'redirect' => $redirectUrl,
     'accountnumber' => $moolreConfig['account_number']
 ];
+
+// Add metadata for topups to help identify user in callback
+if ($paymentType === 'topup' && !empty($email)) {
+    $payload['metadata'] = [
+        'payment_type' => 'topup',
+        'email' => $email,
+        'reference' => $reference
+    ];
+    // Add user_id if available from session
+    if (isset($_SESSION['user_id'])) {
+        $payload['metadata']['user_id'] = $_SESSION['user_id'];
+    }
+}
 
 // Add phone number if provided (Moolre may need this for payment initiation)
 if (!empty($phone)) {
@@ -95,7 +116,7 @@ curl_setopt($ch, CURLOPT_TIMEOUT, 30);
 curl_setopt($ch, CURLOPT_HTTPHEADER, [
     'Content-Type: application/json',
     'X-API-USER: ' . $moolreConfig['username'],
-    'X-API-KEY: ' . $moolreConfig['public_key']
+    'X-API-PUBKEY: ' . $moolreConfig['public_key']
 ]);
 
 $response = curl_exec($ch);

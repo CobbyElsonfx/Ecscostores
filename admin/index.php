@@ -71,6 +71,8 @@ $allowedPages = [
     'waec_management' => 'WAEC Pins Management',
     'waec_orders_history' => 'WAEC Orders History',
     'dstv_orders_history' => 'DSTV Orders History',
+    'dstv_packages_management' => 'DSTV Packages Management',
+    'registration_fees_management' => 'Registration Fees Management',
     'subscription_orders_history' => 'Subscription Orders History',
     'subscription_management' => 'Subscription Management',
     'afa_management' => 'AFA Management',
@@ -166,6 +168,12 @@ switch ($page) {
         break;
     case 'dstv_orders_history':
         include 'pages/dstv_orders_history.php';
+        break;
+    case 'dstv_packages_management':
+        include 'pages/dstv_packages_management.php';
+        break;
+    case 'registration_fees_management':
+        include 'pages/registration_fees_management.php';
         break;
     case 'subscription_orders_history':
         include 'pages/subscription_orders_history.php';

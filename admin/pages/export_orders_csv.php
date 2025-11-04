@@ -144,33 +144,37 @@ try {
     // Add BOM for UTF-8 to ensure proper encoding in Excel
     fprintf($output, chr(0xEF).chr(0xBB).chr(0xBF));
     
-    // Write CSV header (optional - you can remove this if you don't want headers)
-    // fputcsv($output, ['Beneficiary Number', 'Username', '', 'Package Size (MB)']);
+    // Write CSV header
+    fputcsv($output, ['Beneficiary Number', 'Size in GB', 'Size in MB'], ',');
     
-    // Write data rows in the format: Beneficiary Number, Username, Empty Column, Package Size (MB)
+    // Write data rows in the format: Beneficiary Number, Size in GB, Size in MB
     while ($row = $result->fetch_assoc()) {
-        // Convert package size to megabytes
+        // Convert package size to GB and MB
+        $package_size_gb = '';
         $package_size_mb = '';
+        
         if (!empty($row['package_size'])) {
-            // Extract number from package size (e.g., "1GB" -> 1024, "500MB" -> 500)
+            // Extract number from package size (e.g., "1GB" -> 1 GB, "500MB" -> 0.488 GB)
             if (preg_match('/(\d+(?:\.\d+)?)\s*(GB|MB)/i', $row['package_size'], $matches)) {
                 $size = floatval($matches[1]);
                 $unit = strtoupper($matches[2]);
                 
                 if ($unit === 'GB') {
+                    $package_size_gb = $size; // Already in GB
                     $package_size_mb = $size * 1024; // Convert GB to MB
                 } else {
+                    $package_size_gb = round($size / 1024, 2); // Convert MB to GB
                     $package_size_mb = $size; // Already in MB
                 }
             }
         }
         
         $csv_row = [
-            $row['username'], // Name (first column)
-            $row['beneficiary_number'], // Beneficiary number (second column)
-            $package_size_mb // Package size in megabytes (third column)
+            $row['beneficiary_number'], // Beneficiary Number (first column)
+            $package_size_gb, // Size in GB (second column)
+            $package_size_mb // Size in MB (third column)
         ];
-        fputcsv($output, $csv_row, "\t"); // Use tab separator as in your example
+        fputcsv($output, $csv_row, ','); // Use comma separator for standard CSV
     }
     
     fclose($output);

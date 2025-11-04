@@ -54,54 +54,38 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $insert_stmt->bind_param("issssss", $user['id'], $email, $otp_code, $token_hash, $expires_at, $ip_address, $user_agent);
                 
                 if ($insert_stmt->execute()) {
-                // Send OTP email using NotificationManager
+                // Send OTP email using dynamic template
                 require_once 'app/classes/NotificationManager.php';
+                require_once 'app/classes/SMSTemplateManager.php';
                 $notificationManager = new NotificationManager($conn);
+                $templateManager = new SMSTemplateManager($conn);
                 
-                $subject = "Password Reset OTP - MegabyteHub";
-                $message = "
-                <html>
-                <head>
-                    <title>Password Reset OTP</title>
-                </head>
-                <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
-                    <div style='max-width: 600px; margin: 0 auto; padding: 20px;'>
-                        <div style='text-align: center; margin-bottom: 30px;'>
-                            <h1 style='color: #0ea5e9; margin: 0;'>MegabyteHub</h1>
-                            <p style='color: #666; margin: 5px 0;'>Agent Portal</p>
-                        </div>
-                        
-                        <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 30px; margin-bottom: 20px;'>
-                            <h2 style='color: #1e293b; margin-top: 0;'>Password Reset Request</h2>
-                            <p>Hello <strong>" . htmlspecialchars($user['username']) . "</strong>,</p>
-                            <p>You have requested to reset your password. Use the OTP code below to verify your identity:</p>
-                            
-                            <div style='background: #0ea5e9; color: white; padding: 20px; border-radius: 8px; text-align: center; margin: 20px 0;'>
-                                <h3 style='margin: 0; font-size: 32px; letter-spacing: 5px; font-family: monospace;'>" . $otp_code . "</h3>
-                            </div>
-                            
-                            <p><strong>Important:</strong></p>
-                            <ul style='color: #64748b;'>
-                                <li>This OTP is valid for 15 minutes only</li>
-                                <li>You have 3 attempts to enter the correct OTP</li>
-                                <li>Do not share this code with anyone</li>
-                                <li>If you didn't request this, please ignore this email</li>
-                            </ul>
-                        </div>
-                        
-                        <div style='text-align: center; color: #64748b; font-size: 14px;'>
-                            <p>This is an automated message from MegabyteHub Agent Portal.</p>
-                            <p>If you have any questions, please contact our support team.</p>
-                        </div>
-                    </div>
-                </body>
-                </html>
-                ";
+                // Get dynamic template for password reset OTP
+                $template = $templateManager->getTemplate('password_reset_otp');
+                $subject = "Password Reset OTP - Escostores";
+                $message = "";
+                
+                if ($template && !empty($template['email_template'])) {
+                    // Use dynamic email template
+                    $processed = $templateManager->processTemplate($template, [
+                        'username' => $user['username'],
+                        'otp_code' => $otp_code,
+                        'site_name' => 'Escostores',
+                        'date' => date('Y-m-d H:i:s'),
+                        'ip_address' => $ip_address,
+                        'user_agent' => $user_agent
+                    ]);
+                    $subject = $processed['email_subject'];
+                    $message = $processed['email_body'];
+                } else {
+                    // Fallback if template not found (shouldn't happen after setup)
+                    $subject = "Password Reset OTP - Escostores";
+                    $message = "Hello " . htmlspecialchars($user['username']) . ",\n\nYour password reset OTP is: " . $otp_code . "\n\nThis OTP is valid for 15 minutes. Do not share this code with anyone.\n\nIf you didn't request this, please ignore this email.\n\nThank you,\nEscostores";
+                }
                 
                 // Try to send email using NotificationManager
                 $emailSent = false;
                 try {
-                    // Use the correct method signature for NotificationManager
                     $emailSent = $notificationManager->sendEmail($email, $subject, $message);
                 } catch (Exception $e) {
                     error_log("Failed to send OTP email via NotificationManager: " . $e->getMessage());
@@ -112,8 +96,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     $headers = [
                         'MIME-Version: 1.0',
                         'Content-type: text/html; charset=UTF-8',
-                        'From: MegabyteHub <noreply@megabytehub.com>',
-                        'Reply-To: support@megabytehub.com',
+                        'From: Escostores <noreply@escostores.com>',
+                        'Reply-To: support@escostores.com',
                         'X-Mailer: PHP/' . phpversion()
                     ];
                     $emailSent = mail($email, $subject, $message, implode("\r\n", $headers));

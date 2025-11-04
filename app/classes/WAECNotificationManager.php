@@ -166,71 +166,8 @@ class WAECNotificationManager {
             return $processed['email_body'];
         }
         
-        // Fallback to default HTML email template
-        $html_message = "
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta charset='UTF-8'>
-            <title>Your WAEC Result Checker Pins</title>
-            <style>
-                body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-                .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-                .header { background: linear-gradient(135deg, #10b981, #059669); color: white; padding: 20px; text-align: center; border-radius: 8px 8px 0 0; }
-                .content { background: #f9f9f9; padding: 30px; border-radius: 0 0 8px 8px; }
-                .pin-box { background: #fff; border: 2px solid #10b981; padding: 20px; margin: 20px 0; border-radius: 8px; text-align: center; }
-                .pin-code { font-size: 18px; font-weight: bold; color: #10b981; font-family: monospace; }
-                .footer { text-align: center; margin-top: 30px; color: #666; font-size: 14px; }
-                .button { display: inline-block; background: #10b981; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; margin: 20px 0; }
-            </style>
-        </head>
-        <body>
-            <div class='container'>
-                <div class='header'>
-                    <h1>🎓 Your WAEC Result Checker Pins</h1>
-                </div>
-                <div class='content'>
-                    <p>Hello <strong>{$customer_name}</strong>,</p>
-                    
-                    <p>Your WAEC {$exam_type} result checker pins are ready for use!</p>
-                    
-                    <div class='pin-box'>
-                        <h3>Order Details</h3>
-                        <p><strong>Order Reference:</strong> {$order_reference}</p>
-                        <p><strong>Exam Type:</strong> {$exam_type}</p>
-                        <p><strong>Pin Codes:</strong></p>
-                        <div class='pin-code'>{$pin_list}</div>
-                    </div>
-                    
-                    <h3>How to Use Your Pins:</h3>
-                    <ol>
-                        <li>Visit <a href='https://waecdirect.org' target='_blank'>waecdirect.org</a></li>
-                        <li>Select your exam type ({$exam_type})</li>
-                        <li>Enter your examination number</li>
-                        <li>Enter one of the pin codes provided above</li>
-                        <li>Click 'Check Result' to view your results</li>
-                    </ol>
-                    
-                    <p><strong>Important Notes:</strong></p>
-                    <ul>
-                        <li>Each pin can only be used once</li>
-                        <li>Keep your pins safe and don't share them</li>
-                        <li>Results are available for a limited time</li>
-                    </ul>
-                    
-                    <p>If you have any questions or need assistance, please contact our support team.</p>
-                    
-                    <p>Thank you for choosing <strong>Escostores</strong>!</p>
-                </div>
-                <div class='footer'>
-                    <p>This is an automated message. Please do not reply to this email.</p>
-                    <p>&copy; 2024 Escostores. All rights reserved.</p>
-                </div>
-            </div>
-        </body>
-        </html>";
-        
-        return $html_message;
+        // Fallback to plain text if template not found (shouldn't happen after setup)
+        return "Hello {$customer_name},\n\nYour WAEC {$exam_type} result checker pins are ready!\n\nOrder Reference: {$order_reference}\nPin Codes: {$pin_list}\n\nVisit waecdirect.org to check your results.\n\nThank you for choosing Escostores!";
     }
     
 }

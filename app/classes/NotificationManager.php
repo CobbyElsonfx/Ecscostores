@@ -38,7 +38,7 @@ class NotificationManager {
             'smtp_username' => '',
             'smtp_password' => '',
             'from_email' => '',
-            'from_name' => 'MegabyteHub'
+            'from_name' => 'Escostores'
         ];
         
         // Load SMS Configuration
@@ -529,7 +529,7 @@ class NotificationManager {
             '{date}' => $data['date'] ?? date('Y-m-d H:i:s'),
             '{ip_address}' => $data['ip_address'] ?? 'Unknown',
             '{user_agent}' => $data['user_agent'] ?? 'Unknown',
-            '{site_name}' => 'MegabyteHub'
+            '{site_name}' => 'Escostores'
         ];
         
         foreach ($placeholders as $placeholder => $value) {
@@ -625,14 +625,14 @@ class NotificationManager {
     /**
      * Test SMS configuration
      */
-    public function testSMS($phoneNumber, $message = 'Test SMS from MegabyteHub') {
+    public function testSMS($phoneNumber, $message = 'Test SMS from Escostores') {
         return $this->sendSMS($phoneNumber, $message);
     }
     
     /**
      * Test Email configuration
      */
-    public function testEmail($email, $subject = 'Test Email from MegabyteHub', $message = 'This is a test email from MegabyteHub notification system.') {
+    public function testEmail($email, $subject = 'Test Email from Escostores', $message = 'This is a test email from Escostores notification system.') {
         return $this->sendEmail($email, $subject, $message);
     }
     

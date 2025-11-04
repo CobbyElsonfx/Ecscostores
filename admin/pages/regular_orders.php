@@ -79,7 +79,7 @@ $daily_stats['today_total_pending'] = $daily_stats['today_pending_databundle'];
 
 // Get network-specific statistics
 $network_stats = [];
-$networks = ['mtn', 'telecel', 'airtel_tigo'];
+$networks = ['mtn', 'telecel', 'airtel_tigo', 'big_time'];
 foreach ($networks as $network) {
     $pending_result = mysqli_query($conn, "SELECT * FROM pending_databundle_orders WHERE network_type = '$network'");
     $verified_result = mysqli_query($conn, "SELECT * FROM verified_databundle_orders WHERE network_type = '$network'");
@@ -119,7 +119,7 @@ function hasApiConfig($conn, $network_type) {
 
 // Helper function to format error messages
 function formatErrorMessage($error_msg, $error_type, $remaining_balance, $api_endpoint) {
-    $network_name = strpos($api_endpoint, 'alphatechnologies.com') !== false ? 'MTN API' : 'External API';
+    $network_name = strpos($api_endpoint, 'escostores.com') !== false ? 'MTN API' : 'External API';
     
     switch ($error_type) {
         case 'insufficient_balance':

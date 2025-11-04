@@ -1,0 +1,18 @@
+# PWA Support - Ensure proper MIME types
+<IfModule mod_mime.c>
+    AddType application/manifest+json .json
+    AddType application/javascript .js
+</IfModule>
+
+# Allow service worker and manifest to be accessed
+<FilesMatch "\.(json|js)$">
+    Header set Cache-Control "public, max-age=3600"
+</FilesMatch>
+
+# Security headers for PWA
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "DENY"
+    Header set X-XSS-Protection "1; mode=block"
+</IfModule>
+

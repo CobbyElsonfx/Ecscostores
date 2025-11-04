@@ -72,6 +72,9 @@ $agent_telecel_orders_result = mysqli_query($conn, $agent_telecel_orders_query);
 $agent_airtel_tigo_orders_query = buildAgentOrdersQuery($conn, 'airtel_tigo', $agentTimestampColumn, $status_filter, $agent_filter, $date_from, $time_from, $date_to, $time_to);
 $agent_airtel_tigo_orders_result = mysqli_query($conn, $agent_airtel_tigo_orders_query);
 
+$agent_big_time_orders_query = buildAgentOrdersQuery($conn, 'big_time', $agentTimestampColumn, $status_filter, $agent_filter, $date_from, $time_from, $date_to, $time_to);
+$agent_big_time_orders_result = mysqli_query($conn, $agent_big_time_orders_query);
+
 // Set page variables for header
 $page_title = 'Orders Management';
 $page_description = 'Manage and monitor all orders across the platform';
@@ -285,6 +288,9 @@ $page_description = 'Manage and monitor all orders across the platform';
                             <button onclick="switchNetworkTab('agent-airtel-tigo', this)" class="network-tab-button flex-1 px-4 py-2 rounded-lg transition-all">
                                 <i class="fas fa-users mr-2"></i>Agent AirtelTigo Orders
                     </button>
+                            <button onclick="switchNetworkTab('agent-big-time', this)" class="network-tab-button flex-1 px-4 py-2 rounded-lg transition-all">
+                                <i class="fas fa-users mr-2"></i>Agent Big-Time Orders
+                    </button>
                         </div>
                     </div>
 
@@ -306,7 +312,7 @@ $page_description = 'Manage and monitor all orders across the platform';
                                         echo $agent_mtn_count;
                                         ?>
                                     </span>
-                                    <button onclick="exportSelectedAgentOrders('mtn')" class="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded text-sm">
+                                    <button onclick="exportSelectedAgentOrders('mtn', this)" class="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded text-sm">
                         <i class="fas fa-download mr-2"></i>Export Selected (CSV)
                     </button>
                 </div>
@@ -382,7 +388,7 @@ $page_description = 'Manage and monitor all orders across the platform';
                                         echo $agent_telecel_count;
                                         ?>
                                     </span>
-                                    <button onclick="exportSelectedAgentOrders('telecel')" class="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded text-sm">
+                                    <button onclick="exportSelectedAgentOrders('telecel', this)" class="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded text-sm">
                                         <i class="fas fa-download mr-2"></i>Export Selected (CSV)
                                     </button>
                                 </div>
@@ -458,7 +464,7 @@ $page_description = 'Manage and monitor all orders across the platform';
                                         echo $agent_airtel_tigo_count;
                                         ?>
                                     </span>
-                                    <button onclick="exportSelectedAgentOrders('airtel_tigo')" class="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded text-sm">
+                                    <button onclick="exportSelectedAgentOrders('airtel_tigo', this)" class="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded text-sm">
                                         <i class="fas fa-download mr-2"></i>Export Selected (CSV)
                                     </button>
                                 </div>
@@ -506,6 +512,82 @@ $page_description = 'Manage and monitor all orders across the platform';
                                                     }
                                                     ?>">
                                     <?= ucfirst($row['status']) ?>
+                                </span>
+                            </td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-dark-primary"><?= date('M j, Y g:i A', strtotime($row['created_at'])) ?></td>
+                        </tr>
+                                        <?php endwhile; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Agent Big-Time Orders Tab -->
+                    <div id="agent-big-time-network-tab" class="network-tab-content" style="display: none;">
+                        <div class="p-6">
+                            <div class="flex items-center justify-between mb-6">
+                                <div>
+                                    <h3 class="text-xl font-bold text-dark-primary">Agent Big-Time Orders</h3>
+                                    <p class="text-gray-300">Big-Time orders placed by agents</p>
+                                </div>
+                                <div class="flex items-center space-x-4">
+                                    <span class="px-3 py-1 bg-purple-100 text-purple-800 rounded-full text-sm font-medium">
+                                        Total: <?php 
+                                        $agent_big_time_count_query = "SELECT COUNT(*) as total FROM agent_orders WHERE network_type = 'big_time' AND created_at >= DATE_SUB(NOW(), INTERVAL 3 DAY)";
+                                        $agent_big_time_count_result = mysqli_query($conn, $agent_big_time_count_query);
+                                        $agent_big_time_count = mysqli_fetch_assoc($agent_big_time_count_result)['total'];
+                                        echo $agent_big_time_count;
+                                        ?>
+                                    </span>
+                                    <button onclick="exportSelectedAgentOrders('big_time', this)" class="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded text-sm">
+                                        <i class="fas fa-download mr-2"></i>Export Selected (CSV)
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <div class="overflow-x-auto p-4 table-container">
+                                <table id="agentBigTimeOrdersTable" class="min-w-full divide-y divide-dark-primary bg-dark-secondary text-dark-primary display" style="width:100%">
+                                    <thead>
+                                        <tr>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-dark-secondary uppercase tracking-wider"><input type="checkbox" id="selectAllAgentBigTime" onchange="toggleAllAgentBigTime(this)"></th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-dark-secondary uppercase tracking-wider">ID</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-dark-secondary uppercase tracking-wider">Agent Name</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-dark-secondary uppercase tracking-wider">Source</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-dark-secondary uppercase tracking-wider">Package Size</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-dark-secondary uppercase tracking-wider">Amount</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-dark-secondary uppercase tracking-wider">Beneficiary Number</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-dark-secondary uppercase tracking-wider">Status</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-dark-secondary uppercase tracking-wider">Created At</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-dark-primary">
+                                        <?php 
+                                        while ($row = mysqli_fetch_assoc($agent_big_time_orders_result)): ?>
+                                        <tr data-beneficiary="<?= htmlspecialchars($row['beneficiary_number']) ?>" data-package-size="<?= htmlspecialchars($row['package_size']) ?>" class="hover:bg-dark-tertiary transition-colors">
+                                            <td class="px-4 py-3 whitespace-nowrap"><input type="checkbox" class="order-checkbox" value="<?= htmlspecialchars($row['id']) ?>"></td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-dark-primary"><?= htmlspecialchars($row['id']) ?></td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-dark-primary"><?= htmlspecialchars($row['agent_name']) ?></td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-dark-primary">
+                                                <span class="px-2 py-1 rounded-full text-xs font-medium <?= ($row['order_source'] ?? 'dashboard') === 'api' ? 'bg-blue-100 text-blue-800' : 'bg-green-100 text-green-800' ?>">
+                                                    <?= ($row['order_source'] ?? 'dashboard') === 'api' ? 'API' : 'Dashboard' ?>
+                                                </span>
+                                            </td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-dark-primary"><?= htmlspecialchars($row['package_size']) ?></td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-dark-primary">GHC <?= number_format($row['amount'], 2) ?></td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-dark-primary"><?= htmlspecialchars($row['beneficiary_number']) ?></td>
+                                            <td class="px-4 py-3 whitespace-nowrap">
+                                                <span class="px-2 py-1 rounded-full text-xs font-medium
+                                                    <?php 
+                                                    switch($row['status']) {
+                                                        case 'pending': echo 'bg-yellow-100 text-yellow-800'; break;
+                                                        case 'delivered': echo 'bg-green-100 text-green-800'; break;
+                                                        case 'failed': echo 'bg-red-100 text-red-800'; break;
+                                                        case 'api_failed': echo 'bg-orange-100 text-orange-800'; break;
+                                                        default: echo 'bg-gray-100 text-dark-primary';
+                                                    }
+                                                    ?>">
+                                    <?= $row['status'] === 'api_failed' ? 'API Failed' : ucfirst($row['status']) ?>
                                 </span>
                             </td>
                                             <td class="px-4 py-3 whitespace-nowrap text-sm text-dark-primary"><?= date('M j, Y g:i A', strtotime($row['created_at'])) ?></td>
@@ -636,6 +718,14 @@ $page_description = 'Manage and monitor all orders across the platform';
         }
     }
     
+    function toggleAllAgentBigTime(checkbox) {
+        const table = document.getElementById('agentBigTimeOrdersTable');
+        if (table) {
+            const checkboxes = table.querySelectorAll('.order-checkbox');
+            checkboxes.forEach(cb => cb.checked = checkbox.checked);
+        }
+    }
+    
     // Global select all/deselect all functions for bulk operations
     function selectAllOrders() {
         document.querySelectorAll('.order-checkbox').forEach(cb => cb.checked = true);
@@ -653,7 +743,7 @@ $page_description = 'Manage and monitor all orders across the platform';
     
     
     // Network-specific export functions
-    function exportSelectedAgentOrders(networkType) {
+    function exportSelectedAgentOrders(networkType, buttonElement) {
         // Get only the selected orders from the current network tab
         let tableId;
         switch(networkType) {
@@ -665,6 +755,9 @@ $page_description = 'Manage and monitor all orders across the platform';
                 break;
             case 'airtel_tigo':
                 tableId = 'agentAirtelTigoOrdersTable';
+                break;
+            case 'big_time':
+                tableId = 'agentBigTimeOrdersTable';
                 break;
             default:
                 showToast('Invalid network type', 'error');
@@ -688,7 +781,7 @@ $page_description = 'Manage and monitor all orders across the platform';
         }
         
         // Show loading state
-        const button = event.target;
+        const button = buttonElement || (event && event.target) || document.querySelector(`button[onclick*="exportSelectedAgentOrders('${networkType}')"]`);
         const originalText = button.innerHTML;
         button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Exporting...';
         button.disabled = true;
@@ -742,8 +835,10 @@ $page_description = 'Manage and monitor all orders across the platform';
         })
         .finally(() => {
             // Restore button state
-            button.innerHTML = originalText;
-            button.disabled = false;
+            if (button) {
+                button.innerHTML = originalText;
+                button.disabled = false;
+            }
         });
     }
     function exportSelected() {
@@ -1181,6 +1276,60 @@ $page_description = 'Manage and monitor all orders across the platform';
             console.error('Error initializing AirtelTigo DataTable:', error);
             $('#agentAirtelTigoOrdersTable').closest('.table-container').prepend('<div class="bg-red-100 text-red-800 p-2 mb-2 rounded">✗ DataTables Failed: ' + error.message + '</div>');
         }
+        
+        // Initialize DataTables for Agent Big-Time Orders
+        console.log('Initializing Big-Time table...');
+        const bigTimeTable = $('#agentBigTimeOrdersTable');
+        console.log('Big-Time table found:', bigTimeTable.length);
+        
+        if (bigTimeTable.length === 0) {
+            console.log('Big-Time table not found, skipping initialization');
+        } else {
+            if ($.fn.DataTable.isDataTable('#agentBigTimeOrdersTable')) {
+                console.log('Destroying existing Big-Time DataTable...');
+                $('#agentBigTimeOrdersTable').DataTable().destroy();
+            }
+            try {
+                $('#agentBigTimeOrdersTable').DataTable({
+                    responsive: true,
+                    pageLength: 25,
+                    order: [[7, 'desc']], // Order by Created At column (index 7)
+                    dom: 'Bfrtip',
+                    language: {
+                        search: "Search:",
+                        lengthMenu: "Show _MENU_ entries",
+                        info: "Showing _START_ to _END_ of _TOTAL_ entries",
+                        paginate: {
+                            first: "First",
+                            last: "Last",
+                            next: "Next",
+                            previous: "Previous"
+                        }
+                    },
+                    buttons: [
+                        'excel', 'pdf'
+                    ],
+                    columnDefs: [
+                        {
+                            targets: [0], // checkbox column - make it non-sortable
+                            orderable: false,
+                            searchable: false
+                        }
+                    ],
+                    drawCallback: function() {
+                        // Re-initialize checkbox functionality after DataTables redraw
+                        initializeCheckboxes();
+                    }
+                });
+                console.log('Big-Time DataTable initialized successfully');
+                
+                // Add visual indicator that DataTables is working
+                $('#agentBigTimeOrdersTable').closest('.table-container').prepend('<div class="bg-green-100 text-green-800 p-2 mb-2 rounded">✓ DataTables Active - 25 rows per page</div>');
+            } catch (error) {
+                console.error('Error initializing Big-Time DataTable:', error);
+                $('#agentBigTimeOrdersTable').closest('.table-container').prepend('<div class="bg-red-100 text-red-800 p-2 mb-2 rounded">✗ DataTables Failed: ' + error.message + '</div>');
+            }
+        }
     }
     
     // Function to initialize checkbox functionality
@@ -1208,6 +1357,13 @@ $page_description = 'Manage and monitor all orders across the platform';
         $('#selectAllAgentAirtelTigo').off('change').on('change', function() {
             const isChecked = this.checked;
             $('#agentAirtelTigoOrdersTable tbody tr').each(function() {
+                $(this).find('.order-checkbox').prop('checked', isChecked);
+            });
+        });
+        
+        $('#selectAllAgentBigTime').off('change').on('change', function() {
+            const isChecked = this.checked;
+            $('#agentBigTimeOrdersTable tbody tr').each(function() {
                 $(this).find('.order-checkbox').prop('checked', isChecked);
             });
         });

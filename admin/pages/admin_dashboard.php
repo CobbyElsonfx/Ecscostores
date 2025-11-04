@@ -188,7 +188,7 @@ $daily_stats['today_pending_orders'] = mysqli_fetch_assoc($result)['total'];
 
 // Get network-specific statistics
 $network_stats = [];
-$networks = ['mtn', 'telecel', 'airtel_tigo'];
+$networks = ['mtn', 'telecel', 'airtel_tigo', 'big_time'];
 foreach ($networks as $network) {
     $network_stats[$network] = [
         'pending' => mysqli_num_rows(mysqli_query($conn, "SELECT * FROM pending_databundle_orders WHERE network_type = '$network'")),
@@ -254,6 +254,9 @@ $agent_telecel_orders_result = mysqli_query($conn, $agent_telecel_orders_query);
 
 $agent_airtel_tigo_orders_query = buildAgentOrdersQuery('airtel_tigo', $agentTimestampColumn, $status_filter, $agent_filter, $date_from, $time_from, $date_to, $time_to);
 $agent_airtel_tigo_orders_result = mysqli_query($conn, $agent_airtel_tigo_orders_query);
+
+$agent_big_time_orders_query = buildAgentOrdersQuery('big_time', $agentTimestampColumn, $status_filter, $agent_filter, $date_from, $time_from, $date_to, $time_to);
+$agent_big_time_orders_result = mysqli_query($conn, $agent_big_time_orders_query);
 
 // Also keep the general query for total count
 $agent_orders_query = "SELECT ao.*, COALESCE(a.username, CONCAT('Agent #', ao.agent_id), 'Unknown Agent') as agent_name FROM agent_orders ao LEFT JOIN agents a ON ao.agent_id = a.id ORDER BY ao.created_at DESC";
@@ -407,7 +410,7 @@ foreach ($top_performing_agents as $index => $agent) {
 
 // Helper function to format error messages
 function formatErrorMessage($error_msg, $error_type, $remaining_balance, $api_endpoint) {
-    $network_name = strpos($api_endpoint, 'megabytehub.com') !== false ? 'MTN API' : 'External API';
+    $network_name = strpos($api_endpoint, 'escostores.com') !== false ? 'MTN API' : 'External API';
     
     switch ($error_type) {
         case 'insufficient_balance':
@@ -2007,7 +2010,7 @@ setTimeout(() => {
 
         // Update network statistics
         function updateNetworkStats() {
-            const networks = ['mtn', 'telecel', 'airtel_tigo'];
+            const networks = ['mtn', 'telecel', 'airtel_tigo', 'big_time'];
             networks.forEach(network => {
                 const count = document.querySelectorAll(`.order-card[data-network="${network}"]`).length;
                 document.getElementById(network + '-count').textContent = count;
@@ -2313,6 +2316,36 @@ setTimeout(() => {
                 ]
             });
             
+            // Initialize Big-Time table if it exists
+            if ($('#bigTimeTable').length > 0) {
+                $('#bigTimeTable').DataTable({
+                    responsive: true,
+                    pageLength: 25,
+                    order: [[0, 'desc']],
+                    dom: 'Bfrtip',
+                    language: {
+                        search: "Search:",
+                        lengthMenu: "Show _MENU_ entries",
+                        info: "Showing _START_ to _END_ of _TOTAL_ entries",
+                        paginate: {
+                            first: "First",
+                            last: "Last",
+                            next: "Next",
+                            previous: "Previous"
+                        }
+                    },
+                    buttons: [
+                        'excel', 'pdf'
+                    ],
+                    columnDefs: [
+                        {
+                            targets: [1], // created_at column
+                            render: formatDateTime
+                        }
+                    ]
+                });
+            }
+            
             // Agent Orders Tables
             $('#agentMtnOrdersTable').DataTable({
                 responsive: true,
@@ -2395,6 +2428,35 @@ setTimeout(() => {
                 ]
             });
             
+            // Initialize Big-Time Agent Orders table if it exists
+            if ($('#agentBigTimeOrdersTable').length > 0) {
+                $('#agentBigTimeOrdersTable').DataTable({
+                    responsive: true,
+                    pageLength: 25,
+                    order: [[0, 'desc']],
+                    dom: 'Bfrtip',
+                    language: {
+                        search: "Search:",
+                        lengthMenu: "Show _MENU_ entries",
+                        info: "Showing _START_ to _END_ of _TOTAL_ entries",
+                        paginate: {
+                            first: "First",
+                            last: "Last",
+                            next: "Next",
+                            previous: "Previous"
+                        }
+                    },
+                    buttons: [
+                        'excel', 'pdf'
+                    ],
+                    columnDefs: [
+                        {
+                            targets: [7], // created_at column (adjust index as needed)
+                            render: formatDateTime
+                        }
+                    ]
+                });
+            }
             
             // Initialize customer packages table
             try {

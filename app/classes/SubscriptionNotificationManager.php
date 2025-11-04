@@ -210,126 +210,25 @@ class SubscriptionNotificationManager {
             return $processed['email_body'];
         }
         
-        // Fallback to default HTML email template
-        $service_icon = $this->getServiceIcon($order['service_name']);
-        $service_color = $order['service_color'] ?? '#3b82f6';
-        
-        $html_message = "
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta charset='UTF-8'>
-            <title>Your {$order['service_name']} Subscription</title>
-            <style>
-                body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-                .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-                .header { background: linear-gradient(135deg, {$service_color}, {$service_color}cc); color: white; padding: 20px; text-align: center; border-radius: 8px 8px 0 0; }
-                .content { background: #f9f9f9; padding: 30px; border-radius: 0 0 8px 8px; }
-                .credentials-box { background: #fff; border: 2px solid {$service_color}; padding: 20px; margin: 20px 0; border-radius: 8px; }
-                .credential-item { margin: 10px 0; padding: 10px; background: #f8f9fa; border-radius: 4px; }
-                .credential-label { font-weight: bold; color: #333; }
-                .credential-value { font-family: monospace; color: {$service_color}; font-size: 16px; }
-                .footer { text-align: center; margin-top: 30px; color: #666; font-size: 14px; }
-                .button { display: inline-block; background: {$service_color}; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; margin: 20px 0; }
-            </style>
-        </head>
-        <body>
-            <div class='container'>
-                <div class='header'>
-                    <h1>{$service_icon} Your {$order['service_name']} Subscription</h1>
-                </div>
-                <div class='content'>
-                    <p>Hello <strong>{$order['customer_name']}</strong>,</p>
-                    
-                    <p>Your {$order['service_name']} subscription is ready for use!</p>
-                    
-                    <div class='credentials-box'>
-                        <h3>Subscription Details</h3>
-                        <p><strong>Order Reference:</strong> {$order['order_reference']}</p>
-                        <p><strong>Service:</strong> {$order['service_name']}</p>
-                        <p><strong>Package:</strong> {$order['package_name']}</p>
-                        <p><strong>Duration:</strong> {$order['duration']}</p>
-                        
-                        <h4>Your Credentials:</h4>";
+        // Fallback to plain text if template not found (shouldn't happen after setup)
+        $message = "Hello {$order['customer_name']},\n\nYour {$order['service_name']} subscription is ready!\n\nOrder: {$order['order_reference']}\nPackage: {$order['package_name']}\nDuration: {$order['duration']}\n\n";
         
         if (!empty($credentials['username'])) {
-            $html_message .= "
-                        <div class='credential-item'>
-                            <div class='credential-label'>Username:</div>
-                            <div class='credential-value'>{$credentials['username']}</div>
-                        </div>";
+            $message .= "Username: {$credentials['username']}\n";
         }
-        
         if (!empty($credentials['password'])) {
-            $html_message .= "
-                        <div class='credential-item'>
-                            <div class='credential-label'>Password:</div>
-                            <div class='credential-value'>{$credentials['password']}</div>
-                        </div>";
+            $message .= "Password: {$credentials['password']}\n";
         }
-        
         if (!empty($credentials['email'])) {
-            $html_message .= "
-                        <div class='credential-item'>
-                            <div class='credential-label'>Email:</div>
-                            <div class='credential-value'>{$credentials['email']}</div>
-                        </div>";
+            $message .= "Email: {$credentials['email']}\n";
         }
-        
         if (!empty($credentials['additional_info'])) {
-            $html_message .= "
-                        <div class='credential-item'>
-                            <div class='credential-label'>Additional Info:</div>
-                            <div class='credential-value'>{$credentials['additional_info']}</div>
-                        </div>";
+            $message .= "\nAdditional Info: {$credentials['additional_info']}\n";
         }
         
-        $html_message .= "
-                    </div>
-                    
-                    <h3>How to Use Your Subscription:</h3>
-                    <ol>
-                        <li>Use the credentials provided above to log into your {$order['service_name']} account</li>
-                        <li>Enjoy all the premium features included in your package</li>
-                        <li>Your subscription is valid for {$order['duration']}</li>
-                    </ol>
-                    
-                    <p><strong>Important Notes:</strong></p>
-                    <ul>
-                        <li>Keep your credentials safe and don't share them</li>
-                        <li>Your subscription is valid for the duration specified</li>
-                        <li>Contact support if you encounter any issues</li>
-                    </ul>
-                    
-                    <p>If you have any questions or need assistance, please contact our support team.</p>
-                    
-                    <p>Thank you for choosing <strong>Escostores</strong>!</p>
-                </div>
-                <div class='footer'>
-                    <p>This is an automated message. Please do not reply to this email.</p>
-                    <p>&copy; 2024 Escostores. All rights reserved.</p>
-                </div>
-            </div>
-        </body>
-        </html>";
+        $message .= "\nThank you for choosing Escostores!";
         
-        return $html_message;
-    }
-    
-    /**
-     * Get service icon for email
-     */
-    private function getServiceIcon($service_name) {
-        $icons = [
-            'Netflix' => '🎬',
-            'Apple Music' => '🎵',
-            'iCloud' => '☁️',
-            'Canva Pro' => '🎨',
-            'Snapchat' => '👻',
-            'ChatGPT Plus' => '🤖'
-        ];
-        
-        return $icons[$service_name] ?? '📱';
+        return $message;
     }
 }
 ?>

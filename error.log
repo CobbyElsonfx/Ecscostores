@@ -165,3 +165,117 @@
 [03-Nov-2025 18:01:55 UTC] Admin login SMS sent successfully to admin
 [03-Nov-2025 18:01:55 UTC] Authentication result: {"success":true,"admin":{"id":1,"username":"admin","role":"super_admin"}}
 [03-Nov-2025 18:01:55 UTC] Session created for admin: admin
+[03-Nov-2025 18:15:32 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[03-Nov-2025 18:15:46 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[03-Nov-2025 18:15:50 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[03-Nov-2025 18:15:50 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[03-Nov-2025 18:47:52 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[03-Nov-2025 18:52:25 UTC] Export CSV - Order IDs: [110,109]
+[03-Nov-2025 18:52:25 UTC] Export CSV - Source: agent_orders
+[03-Nov-2025 18:52:25 UTC] Export CSV - Network Type: big_time
+[03-Nov-2025 19:00:54 UTC] Fatal Error: Uncaught mysqli_sql_exception: Unknown column 'dp.sort_order' in 'order clause' in C:\wamp64\www\Escostores.com\admin\pages\dstv_packages_management.php:102
+Stack trace:
+#0 C:\wamp64\www\Escostores.com\admin\pages\dstv_packages_management.php(102): mysqli_query(Object(mysqli), 'SELECT dp.*, \r\n...')
+#1 C:\wamp64\www\Escostores.com\admin\index.php(172): include('C:\\wamp64\\www\\E...')
+#2 {main}
+  thrown in C:\wamp64\www\Escostores.com\admin\pages\dstv_packages_management.php on line 102
+[03-Nov-2025 21:22:04 UTC] Fatal Error: Uncaught mysqli_sql_exception: Table 'dataceic_esco.registration_fees' doesn't exist in C:\wamp64\www\Escostores.com\api\get_registration_fee.php:19
+Stack trace:
+#0 C:\wamp64\www\Escostores.com\api\get_registration_fee.php(19): mysqli->prepare('SELECT fee_amou...')
+#1 {main}
+  thrown in C:\wamp64\www\Escostores.com\api\get_registration_fee.php on line 19
+[03-Nov-2025 21:22:09 UTC] Fatal Error: Uncaught mysqli_sql_exception: Table 'dataceic_esco.registration_fees' doesn't exist in C:\wamp64\www\Escostores.com\api\get_registration_fee.php:19
+Stack trace:
+#0 C:\wamp64\www\Escostores.com\api\get_registration_fee.php(19): mysqli->prepare('SELECT fee_amou...')
+#1 {main}
+  thrown in C:\wamp64\www\Escostores.com\api\get_registration_fee.php on line 19
+[03-Nov-2025 21:22:12 UTC] Fatal Error: Uncaught mysqli_sql_exception: Table 'dataceic_esco.registration_fees' doesn't exist in C:\wamp64\www\Escostores.com\api\get_registration_fee.php:19
+Stack trace:
+#0 C:\wamp64\www\Escostores.com\api\get_registration_fee.php(19): mysqli->prepare('SELECT fee_amou...')
+#1 {main}
+  thrown in C:\wamp64\www\Escostores.com\api\get_registration_fee.php on line 19
+[03-Nov-2025 21:22:26 UTC] Admin login attempt: username='admin'
+[03-Nov-2025 21:22:26 UTC] Admin login: success for admin from ::1
+[03-Nov-2025 21:22:26 UTC] Admin login notification template not found, using fallback
+[03-Nov-2025 21:22:26 UTC] SMS would be sent to 0558119187: Admin Login Alert: admin logged in at 2025-11-03 21:22:26 from IP ::1
+[03-Nov-2025 21:22:26 UTC] Admin login SMS sent successfully to admin
+[03-Nov-2025 21:22:26 UTC] Authentication result: {"success":true,"admin":{"id":1,"username":"admin","role":"super_admin"}}
+[03-Nov-2025 21:22:26 UTC] Session created for admin: admin
+[03-Nov-2025 21:22:53 UTC] Fatal Error: Uncaught mysqli_sql_exception: Table 'dataceic_esco.registration_fees' doesn't exist in C:\wamp64\www\Escostores.com\admin\pages\registration_fees_management.php:38
+Stack trace:
+#0 C:\wamp64\www\Escostores.com\admin\pages\registration_fees_management.php(38): mysqli_query(Object(mysqli), 'SELECT * FROM r...')
+#1 C:\wamp64\www\Escostores.com\admin\index.php(176): include('C:\\wamp64\\www\\E...')
+#2 {main}
+  thrown in C:\wamp64\www\Escostores.com\admin\pages\registration_fees_management.php on line 38
+[03-Nov-2025 21:41:25 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[03-Nov-2025 21:41:41 UTC] Payment routing: Gateway=moolre, Reference=AGT-1762206100896-29042, Amount=300, Type=topup
+[03-Nov-2025 21:41:41 UTC] Moolre link generation error (first attempt): SSL certificate problem: unable to get local issuer certificate
+[03-Nov-2025 21:41:43 UTC] Moolre Payment Link Response: {"status":1,"code":"POS09","message":"POS payment link successfully generated.","data":{"authorization_url":"https:\/\/pos.moolre.com\/B9YpEot5R1WiODJyvVzgFacNUl4nAX","reference":"AGT-1762206100896-29042"}}
+[03-Nov-2025 21:42:52 UTC] Moolre API error (first attempt): SSL certificate problem: unable to get local issuer certificate
+[03-Nov-2025 21:42:53 UTC] Moolre Transaction: {"reference":"AGT-1762206100896-29042","action":"status_check","request":{"type":1,"idtype":1,"id":"AGT-1762206100896-29042","accountnumber":"10669306048992"},"response":{"success":true,"status":1,"code":"SS01","message":"Transaction Successful","data":{"txstatus":1,"txtype":1,"accountnumber":"10669306048992","payer":"233551574647","payee":"Escodata","amount":"3.00","value":"3","fee":"0.50","networkfee":"0.03","transactionid":"38196958","externalref":"AGT-1762206100896-29042","thirdpartyref":"68222499108","ts":"2025-11-03 21:43:14"},"go":null,"http_code":200,"raw_response":{"status":1,"code":"SS01","message":"Transaction Successful","data":{"txstatus":1,"txtype":1,"accountnumber":"10669306048992","payer":"233551574647","payee":"Escodata","amount":"3.00","value":"3","fee":"0.50","networkfee":"0.03","transactionid":"38196958","externalref":"AGT-1762206100896-29042","thirdpartyref":"68222499108","ts":"2025-11-03 21:43:14"},"go":null}},"timestamp":"2025-11-03 21:42:53"}
+[03-Nov-2025 21:42:53 UTC] Fatal Error: Uncaught Error: mysqli_stmt::bind_param(): Argument #2 could not be passed by reference in C:\wamp64\www\Escostores.com\moolre_callback.php:470
+Stack trace:
+#0 C:\wamp64\www\Escostores.com\moolre_callback.php(141): updateOrderStatus(Object(mysqli), 'AGT-17622061008...', 'paid', Array)
+#1 {main}
+  thrown in C:\wamp64\www\Escostores.com\moolre_callback.php on line 470
+[03-Nov-2025 21:44:40 UTC] Moolre API error (first attempt): SSL certificate problem: unable to get local issuer certificate
+[03-Nov-2025 21:44:42 UTC] Moolre Transaction: {"reference":"AGT-1762206100896-29042","action":"status_check","request":{"type":1,"idtype":1,"id":"AGT-1762206100896-29042","accountnumber":"10669306048992"},"response":{"success":true,"status":1,"code":"SS01","message":"Transaction Successful","data":{"txstatus":1,"txtype":1,"accountnumber":"10669306048992","payer":"233551574647","payee":"Escodata","amount":"3.00","value":"3","fee":"0.50","networkfee":"0.03","transactionid":"38196958","externalref":"AGT-1762206100896-29042","thirdpartyref":"68222499108","ts":"2025-11-03 21:43:14"},"go":null,"http_code":200,"raw_response":{"status":1,"code":"SS01","message":"Transaction Successful","data":{"txstatus":1,"txtype":1,"accountnumber":"10669306048992","payer":"233551574647","payee":"Escodata","amount":"3.00","value":"3","fee":"0.50","networkfee":"0.03","transactionid":"38196958","externalref":"AGT-1762206100896-29042","thirdpartyref":"68222499108","ts":"2025-11-03 21:43:14"},"go":null}},"timestamp":"2025-11-03 21:44:42"}
+[03-Nov-2025 21:44:50 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[03-Nov-2025 21:44:56 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 10:49:48 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 10:50:02 UTC] Payment routing: Gateway=moolre, Reference=AGT-1762253401951-25994, Amount=400, Type=topup
+[04-Nov-2025 10:50:02 UTC] Moolre link generation error (first attempt): SSL certificate problem: unable to get local issuer certificate
+[04-Nov-2025 10:50:04 UTC] Moolre Payment Link Response: {"status":1,"code":"POS09","message":"POS payment link successfully generated.","data":{"authorization_url":"https:\/\/pos.moolre.com\/ovmTHs2FzMu0jBLEpNVch1gf5wKbRG","reference":"AGT-1762253401951-25994"}}
+[04-Nov-2025 10:50:49 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 10:51:01 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 10:51:21 UTC] Admin login attempt: username='admin'
+[04-Nov-2025 10:51:21 UTC] Admin login: success for admin from ::1
+[04-Nov-2025 10:51:21 UTC] Admin login notification template not found, using fallback
+[04-Nov-2025 10:51:21 UTC] SMS would be sent to 0558119187: Admin Login Alert: admin logged in at 2025-11-04 10:51:21 from IP ::1
+[04-Nov-2025 10:51:21 UTC] Admin login SMS sent successfully to admin
+[04-Nov-2025 10:51:21 UTC] Authentication result: {"success":true,"admin":{"id":1,"username":"admin","role":"super_admin"}}
+[04-Nov-2025 10:51:21 UTC] Session created for admin: admin
+[04-Nov-2025 10:51:58 UTC] Payment routing: Gateway=moolre, Reference=AGT-1762253518328-45236, Amount=300, Type=topup
+[04-Nov-2025 10:51:58 UTC] Moolre link generation error (first attempt): SSL certificate problem: unable to get local issuer certificate
+[04-Nov-2025 10:52:00 UTC] Moolre Payment Link Response: {"status":1,"code":"POS09","message":"POS payment link successfully generated.","data":{"authorization_url":"https:\/\/pos.moolre.com\/kyheQCqspz2BLRK8JnAPNt06jGMruH","reference":"AGT-1762253518328-45236"}}
+[04-Nov-2025 10:53:58 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 10:56:37 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 10:56:48 UTC] Payment routing: Gateway=moolre, Reference=AGT-1762253808442-76883, Amount=1000, Type=topup
+[04-Nov-2025 10:56:50 UTC] Moolre link generation error (first attempt): SSL certificate problem: unable to get local issuer certificate
+[04-Nov-2025 10:56:53 UTC] Moolre Payment Link Response: {"status":1,"code":"POS09","message":"POS payment link successfully generated.","data":{"authorization_url":"https:\/\/pos.moolre.com\/b5t2Y8aP9rdsxkIHOvzlCqfoTB1ycX","reference":"AGT-1762253808442-76883"}}
+[04-Nov-2025 12:09:59 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 12:10:02 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 12:10:08 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 12:10:10 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 12:15:28 UTC] Admin login attempt: username='admin'
+[04-Nov-2025 12:15:28 UTC] Admin login: success for admin from ::1
+[04-Nov-2025 12:15:28 UTC] Admin login notification template not found, using fallback
+[04-Nov-2025 12:15:28 UTC] SMS would be sent to 0558119187: Admin Login Alert: admin logged in at 2025-11-04 12:15:28 from IP ::1
+[04-Nov-2025 12:15:28 UTC] Admin login SMS sent successfully to admin
+[04-Nov-2025 12:15:28 UTC] Authentication result: {"success":true,"admin":{"id":1,"username":"admin","role":"super_admin"}}
+[04-Nov-2025 12:15:28 UTC] Session created for admin: admin
+[04-Nov-2025 12:18:32 UTC] Payment routing: Gateway=moolre, Reference=SRV58703998, Amount=5000, Type=service
+[04-Nov-2025 12:18:32 UTC] Moolre link generation error (first attempt): SSL certificate problem: unable to get local issuer certificate
+[04-Nov-2025 12:18:35 UTC] Moolre Payment Link Response: {"status":1,"code":"POS09","message":"POS payment link successfully generated.","data":{"authorization_url":"https:\/\/pos.moolre.com\/zDSlFtUPovwdcBuL9GnO3fIiQsg2HV","reference":"SRV58703998"}}
+[04-Nov-2025 12:25:56 UTC] Payment routing: Gateway=moolre, Reference=PUBLIC-AFA-1762259153-1843, Amount=2000, Type=public_afa_registration
+[04-Nov-2025 12:25:56 UTC] Moolre link generation error (first attempt): SSL certificate problem: unable to get local issuer certificate
+[04-Nov-2025 12:25:59 UTC] Moolre Payment Link Response: {"status":1,"code":"POS09","message":"POS payment link successfully generated.","data":{"authorization_url":"https:\/\/pos.moolre.com\/W3Dr0OtXAQBznm4pRhqLVG9uE1C5jN","reference":"PUBLIC-AFA-1762259153-1843"}}
+[04-Nov-2025 13:19:19 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 13:19:33 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 13:19:36 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 13:19:36 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 13:19:36 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 13:19:36 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 13:19:36 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 13:19:36 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 13:19:36 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 13:19:36 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 13:19:36 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 13:19:36 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 13:19:36 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 13:19:36 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 13:19:36 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 13:19:36 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 13:19:36 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 13:22:30 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3
+[04-Nov-2025 13:22:32 UTC] User ID: 4, Role: agent, Unread Count: 3, Notifications: 3

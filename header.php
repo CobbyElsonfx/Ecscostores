@@ -46,6 +46,16 @@ if ($page == 'login.php') {
     <meta name="robots" content="index, follow">
     <meta name="theme-color" content="#3b82f6">
     
+    <!-- PWA Meta Tags -->
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Escostores">
+    <meta name="application-name" content="Escostores">
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="./manifest.json">
+    
     <!-- Favicon -->
     <link rel="icon" type="image/x-icon" href="assets/images/logo.JPG">
     <link rel="shortcut icon" type="image/x-icon" href="assets/images/logo.JPG">
@@ -269,6 +279,9 @@ m
                             <i class="fas fa-chevron-down ml-1 text-xs transition-transform group-hover:rotate-180"></i>
                         </button>
                         <div class="absolute top-full left-0 mt-1 w-56 bg-slate-700 rounded-lg shadow-xl border border-slate-600 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
+                            <a href="login.php" class="block px-4 py-3 text-slate-300 hover:text-white hover:bg-slate-600/50 transition-colors">
+                                <i class="fas fa-wifi mr-2"></i>Data Bundle
+                            </a>
                             <a href="dstv.php" class="block px-4 py-3 text-slate-300 hover:text-white hover:bg-slate-600/50 transition-colors">
                                 <i class="fas fa-tv mr-2"></i>DSTV
                             </a>
@@ -285,26 +298,54 @@ m
                         <i class="fas fa-user-plus mr-1"></i>AFA
                     </a>
                     
-                    <a href="order-status.php" class="relative px-2 py-2 text-slate-300 hover:text-orange-400 font-medium smooth-transition">
-                        <i class="fas fa-box mr-1"></i>Orders Status
+                    <a href="login.php" class="relative px-2 py-2 text-slate-300 hover:text-yellow-400 font-medium smooth-transition">
+                        <i class="fas fa-sign-in-alt mr-1"></i>Login
                     </a>
                     
-                    <!-- Support Dropdown -->
-                    <div class="relative group">
-                        <button type="button" class="flex items-center px-2 py-2 text-slate-300 hover:text-blue-400 font-medium smooth-transition focus:outline-none">
-                            <i class="fas fa-headset mr-1"></i>Support
-                            <i class="fas fa-chevron-down ml-1 text-xs transition-transform group-hover:rotate-180"></i>
-                        </button>
-                        <div class="absolute top-full left-0 mt-1 w-56 bg-slate-700 rounded-lg shadow-xl border border-slate-600 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
-                            <a href="complaint.php" class="block px-4 py-3 text-slate-300 hover:text-white hover:bg-slate-600/50 transition-colors">
-                                <i class="fas fa-exclamation-triangle mr-2"></i> Complaint
-                            </a>
-                            <div class="border-t border-gray-600 my-1"></div>
-                            <a href="login.php" class="block px-4 py-3 text-slate-300 hover:text-white hover:bg-slate-600/50 transition-colors">
-                                <i class="fas fa-sign-in-alt mr-2"></i>Agent Login
-                            </a>
-                        </div>
-                    </div>
+                    <!-- Support - Direct WhatsApp Link -->
+                    <?php
+                    // Get WhatsApp configuration
+                    $whatsapp_group_link = '';
+                    $whatsapp_contact = '';
+                    $whatsapp_link = '#';
+                    
+                    $stmt = $conn->prepare("SELECT config_value FROM payment_config WHERE config_key = ?");
+                    if ($stmt) {
+                        // Get WhatsApp group link
+                        $key = 'whatsapp_group_link';
+                        $stmt->bind_param("s", $key);
+                        $stmt->execute();
+                        $result = $stmt->get_result();
+                        if ($row = $result->fetch_assoc()) {
+                            $whatsapp_group_link = $row['config_value'];
+                        }
+                        
+                        // Get WhatsApp contact
+                        $key = 'whatsapp_contact';
+                        $stmt->bind_param("s", $key);
+                        $stmt->execute();
+                        $result = $stmt->get_result();
+                        if ($row = $result->fetch_assoc()) {
+                            $whatsapp_contact = $row['config_value'];
+                        }
+                        $stmt->close();
+                    }
+                    
+                    // Prefer group link, fallback to contact number
+                    if (!empty($whatsapp_group_link)) {
+                        $whatsapp_link = $whatsapp_group_link;
+                    } elseif (!empty($whatsapp_contact)) {
+                        // Format phone number for WhatsApp link
+                        $phone = preg_replace('/[^0-9+]/', '', $whatsapp_contact);
+                        if (strpos($phone, '+') === 0) {
+                            $phone = substr($phone, 1);
+                        }
+                        $whatsapp_link = 'https://wa.me/' . $phone;
+                    }
+                    ?>
+                    <a href="<?= htmlspecialchars($whatsapp_link) ?>" target="_blank" class="relative px-2 py-2 text-slate-300 hover:text-blue-400 font-medium smooth-transition">
+                        <i class="fas fa-headset mr-1"></i>Support
+                    </a>
                 </nav>
 
                 <!-- Mobile Menu Button -->
@@ -325,6 +366,9 @@ m
                     <div class="border-l-2 border-purple-500/30 pl-4">
                         <h3 class="text-xs font-semibold text-purple-400 uppercase tracking-wider mb-2">Services</h3>
                         <div class="space-y-2">
+                            <a href="login.php" class="flex items-center text-slate-300 hover:text-purple-400 font-medium transition-colors ml-2">
+                                <i class="fas fa-wifi mr-3"></i>Data Bundle
+                            </a>
                             <a href="dstv.php" class="flex items-center text-slate-300 hover:text-purple-400 font-medium transition-colors ml-2">
                                 <i class="fas fa-tv mr-3"></i>DSTV
                             </a>
@@ -342,23 +386,55 @@ m
                         <i class="fas fa-user-plus mr-3"></i>AFA
                     </a>
                     
-                    <!-- Orders Status -->
-                    <a href="order-status.php" class="flex items-center text-slate-300 hover:text-orange-400 font-medium transition-colors">
-                        <i class="fas fa-box mr-3"></i>Orders Status
+                    <!-- Login -->
+                    <a href="login.php" class="flex items-center text-slate-300 hover:text-yellow-400 font-medium transition-colors">
+                        <i class="fas fa-sign-in-alt mr-3"></i>Login
                     </a>
                     
-                    <!-- Support Section -->
-                    <div class="border-l-2 border-blue-500/30 pl-4">
-                        <h3 class="text-xs font-semibold text-blue-400 uppercase tracking-wider mb-2">Support</h3>
-                        <div class="space-y-2">
-                            <a href="complaint.php" class="flex items-center text-slate-300 hover:text-blue-400 font-medium transition-colors ml-2">
-                                <i class="fas fa-exclamation-triangle mr-3"></i> Complaint
-                            </a>
-                            <a href="login.php" class="flex items-center text-slate-300 hover:text-blue-400 font-medium transition-colors ml-2">
-                                <i class="fas fa-sign-in-alt mr-3"></i>Agent Login
-                            </a>
-                        </div>
-                    </div>
+                    <!-- Support - Direct WhatsApp Link -->
+                    <?php
+                    // Get WhatsApp configuration for mobile menu
+                    $whatsapp_group_link_mobile = '';
+                    $whatsapp_contact_mobile = '';
+                    $whatsapp_link_mobile = '#';
+                    
+                    $stmt_mobile = $conn->prepare("SELECT config_value FROM payment_config WHERE config_key = ?");
+                    if ($stmt_mobile) {
+                        // Get WhatsApp group link
+                        $key = 'whatsapp_group_link';
+                        $stmt_mobile->bind_param("s", $key);
+                        $stmt_mobile->execute();
+                        $result_mobile = $stmt_mobile->get_result();
+                        if ($row_mobile = $result_mobile->fetch_assoc()) {
+                            $whatsapp_group_link_mobile = $row_mobile['config_value'];
+                        }
+                        
+                        // Get WhatsApp contact
+                        $key = 'whatsapp_contact';
+                        $stmt_mobile->bind_param("s", $key);
+                        $stmt_mobile->execute();
+                        $result_mobile = $stmt_mobile->get_result();
+                        if ($row_mobile = $result_mobile->fetch_assoc()) {
+                            $whatsapp_contact_mobile = $row_mobile['config_value'];
+                        }
+                        $stmt_mobile->close();
+                    }
+                    
+                    // Prefer group link, fallback to contact number
+                    if (!empty($whatsapp_group_link_mobile)) {
+                        $whatsapp_link_mobile = $whatsapp_group_link_mobile;
+                    } elseif (!empty($whatsapp_contact_mobile)) {
+                        // Format phone number for WhatsApp link
+                        $phone_mobile = preg_replace('/[^0-9+]/', '', $whatsapp_contact_mobile);
+                        if (strpos($phone_mobile, '+') === 0) {
+                            $phone_mobile = substr($phone_mobile, 1);
+                        }
+                        $whatsapp_link_mobile = 'https://wa.me/' . $phone_mobile;
+                    }
+                    ?>
+                    <a href="<?= htmlspecialchars($whatsapp_link_mobile) ?>" target="_blank" class="flex items-center text-slate-300 hover:text-blue-400 font-medium transition-colors">
+                        <i class="fas fa-headset mr-3"></i>Support
+                    </a>
                 </div>
             </div>
         </div>
@@ -408,6 +484,54 @@ m
                     });
                 }
             });
+            
+            // Register Service Worker for PWA
+            if ('serviceWorker' in navigator) {
+                window.addEventListener('load', function() {
+                    // Use relative path to work in both root and subdirectory setups
+                    const swPath = './sw.js';
+                    navigator.serviceWorker.register(swPath)
+                        .then(function(registration) {
+                            console.log('[PWA] Service Worker registered successfully:', registration.scope);
+                            
+                            // Check for updates
+                            registration.addEventListener('updatefound', function() {
+                                const newWorker = registration.installing;
+                                newWorker.addEventListener('statechange', function() {
+                                    if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                                        // New service worker available, show update notification
+                                        console.log('[PWA] New service worker available');
+                                        // Optionally show a notification to reload
+                                        if (confirm('New version available! Reload to update?')) {
+                                            window.location.reload();
+                                        }
+                                    }
+                                });
+                            });
+                        })
+                        .catch(function(error) {
+                            console.error('[PWA] Service Worker registration failed:', error);
+                        });
+                });
+                
+                // Handle beforeinstallprompt for install banner
+                let deferredPrompt;
+                window.addEventListener('beforeinstallprompt', function(e) {
+                    // Prevent Chrome 67 and earlier from automatically showing the prompt
+                    e.preventDefault();
+                    deferredPrompt = e;
+                    
+                    // Show custom install button if needed
+                    // You can create a custom install button and trigger it manually
+                    console.log('[PWA] Install prompt available');
+                });
+                
+                // Track when app is installed
+                window.addEventListener('appinstalled', function() {
+                    console.log('[PWA] App installed successfully');
+                    deferredPrompt = null;
+                });
+            }
         </script>
     </header>
 

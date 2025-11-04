@@ -162,7 +162,7 @@ function getCacheConfig() {
         'driver' => 'file', // file, redis, memcached
         'path' => __DIR__ . '/cache/',
         'duration' => CACHE_DURATION,
-        'prefix' => 'megabytehub_'
+        'prefix' => 'escostores_'
     ];
 }
 

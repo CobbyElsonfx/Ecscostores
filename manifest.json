@@ -1,0 +1,66 @@
+{
+  "name": "Escostores - Digital Services Hub",
+  "short_name": "Escostores",
+  "description": "Ghana's leading digital services platform. Buy data bundles, DSTV subscriptions, WAEC pins, and more.",
+  "start_url": "./index.php",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#3b82f6",
+  "orientation": "portrait-primary",
+  "scope": "./",
+  "icons": [
+    {
+      "src": "./assets/images/logo.JPG",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/images/logo.JPG",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ],
+  "categories": ["business", "shopping", "utilities"],
+  "shortcuts": [
+    {
+      "name": "Buy Data",
+      "short_name": "Data",
+      "description": "Purchase data bundles",
+      "url": "./login.php",
+      "icons": [
+        {
+          "src": "./assets/images/logo.JPG",
+          "sizes": "96x96"
+        }
+      ]
+    },
+    {
+      "name": "DSTV",
+      "short_name": "DSTV",
+      "description": "Subscribe to DSTV",
+      "url": "./dstv.php",
+      "icons": [
+        {
+          "src": "./assets/images/logo.JPG",
+          "sizes": "96x96"
+        }
+      ]
+    },
+    {
+      "name": "WAEC Pins",
+      "short_name": "WAEC",
+      "description": "Buy WAEC checker pins",
+      "url": "./waec.php",
+      "icons": [
+        {
+          "src": "./assets/images/logo.JPG",
+          "sizes": "96x96"
+        }
+      ]
+    }
+  ],
+  "prefer_related_applications": false
+}
+

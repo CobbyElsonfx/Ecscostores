@@ -309,10 +309,6 @@ require_once 'header.php';
                         <i class="fas fa-th-large mr-2.5"></i>
                         Browse All Services
                     </a>
-                    <a href="api_documentation.php" class="inline-flex items-center justify-center bg-blue-800 text-white px-8 py-3.5 rounded-lg font-semibold hover:bg-blue-900 transition-colors border border-blue-700">
-                        <i class="fas fa-code mr-2.5"></i>
-                        API Documentation
-                    </a>
                 </div>
             </div>
         </div>

@@ -170,14 +170,28 @@ if ($_POST && isset($_POST['customer_name']) && isset($_POST['iuc_number']) && i
                             class="w-full bg-slate-700 border border-white/20 rounded-lg p-3 text-white focus:outline-none"
                             required>
                         <option value="">Select DSTV Package</option>
-                        <option value="DSTV Compact" data-price="99">Compact</option>
-                        <option value="DSTV Compact Plus" data-price="149">Compact +</option>
-                        <option value="DSTV Confam" data-price="79">Confam</option>
-                        <option value="DSTV Yanga" data-price="49">Yanga</option>
-                        <option value="DSTV Padi" data-price="29">Padi</option>
-                        <option value="DSTV Premium" data-price="299">Premium</option>
-                        <option value="DSTV Access" data-price="39">Access</option>
-                        <option value="DSTV Family" data-price="69">Family</option>
+                        <?php
+                        // Load packages from database
+                        $packages_query = "SELECT package_name, price, package_description FROM dstv_packages WHERE is_active = 1 ORDER BY sort_order, package_name";
+                        $packages_result = mysqli_query($conn, $packages_query);
+                        
+                        if ($packages_result && mysqli_num_rows($packages_result) > 0) {
+                            while ($pkg = mysqli_fetch_assoc($packages_result)) {
+                                $display_name = str_replace('DSTV ', '', $pkg['package_name']);
+                                echo '<option value="' . htmlspecialchars($pkg['package_name']) . '" data-price="' . number_format($pkg['price'], 2, '.', '') . '">' . htmlspecialchars($display_name) . '</option>';
+                            }
+                        } else {
+                            // Fallback to hardcoded packages if database is empty
+                            echo '<option value="DSTV Compact" data-price="99">Compact</option>';
+                            echo '<option value="DSTV Compact Plus" data-price="149">Compact +</option>';
+                            echo '<option value="DSTV Confam" data-price="79">Confam</option>';
+                            echo '<option value="DSTV Yanga" data-price="49">Yanga</option>';
+                            echo '<option value="DSTV Padi" data-price="29">Padi</option>';
+                            echo '<option value="DSTV Premium" data-price="299">Premium</option>';
+                            echo '<option value="DSTV Access" data-price="39">Access</option>';
+                            echo '<option value="DSTV Family" data-price="69">Family</option>';
+                        }
+                        ?>
                     </select>
                 </div>
 
@@ -284,48 +298,47 @@ if ($_POST && isset($_POST['customer_name']) && isset($_POST['iuc_number']) && i
         <div class="mt-12 max-w-4xl mx-auto">
             <h3 class="text-2xl font-bold text-white mb-8 text-center">Available DSTV Packages</h3>
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                <div class="bg-white/5 backdrop-blur-lg border border-white/10 rounded-xl p-6 hover:bg-white/10 transition-all">
-                    <div class="text-center">
-                        <h4 class="text-white font-semibold text-lg mb-2">DSTV Premium</h4>
-                        <p class="text-red-400 font-bold text-2xl mb-3">GHC 299</p>
-                        <p class="text-gray-300 text-sm">Premium entertainment with all channels</p>
-                    </div>
-                </div>
-                <div class="bg-white/5 backdrop-blur-lg border border-white/10 rounded-xl p-6 hover:bg-white/10 transition-all">
-                    <div class="text-center">
-                        <h4 class="text-white font-semibold text-lg mb-2">DSTV Compact Plus</h4>
-                        <p class="text-red-400 font-bold text-2xl mb-3">GHC 149</p>
-                        <p class="text-gray-300 text-sm">Great variety of channels</p>
-                    </div>
-                </div>
-                <div class="bg-white/5 backdrop-blur-lg border border-white/10 rounded-xl p-6 hover:bg-white/10 transition-all">
-                    <div class="text-center">
-                        <h4 class="text-white font-semibold text-lg mb-2">DSTV Compact</h4>
-                        <p class="text-red-400 font-bold text-2xl mb-3">GHC 99</p>
-                        <p class="text-gray-300 text-sm">Popular choice for families</p>
-                    </div>
-                </div>
-                <div class="bg-white/5 backdrop-blur-lg border border-white/10 rounded-xl p-6 hover:bg-white/10 transition-all">
-                    <div class="text-center">
-                        <h4 class="text-white font-semibold text-lg mb-2">DSTV Confam</h4>
-                        <p class="text-red-400 font-bold text-2xl mb-3">GHC 79</p>
-                        <p class="text-gray-300 text-sm">Family entertainment package</p>
-                    </div>
-                </div>
-                <div class="bg-white/5 backdrop-blur-lg border border-white/10 rounded-xl p-6 hover:bg-white/10 transition-all">
-                    <div class="text-center">
-                        <h4 class="text-white font-semibold text-lg mb-2">DSTV Yanga</h4>
-                        <p class="text-red-400 font-bold text-2xl mb-3">GHC 49</p>
-                        <p class="text-gray-300 text-sm">Sports and entertainment</p>
-                    </div>
-                </div>
-                <div class="bg-white/5 backdrop-blur-lg border border-white/10 rounded-xl p-6 hover:bg-white/10 transition-all">
-                    <div class="text-center">
-                        <h4 class="text-white font-semibold text-lg mb-2">DSTV Padi</h4>
-                        <p class="text-red-400 font-bold text-2xl mb-3">GHC 29</p>
-                        <p class="text-gray-300 text-sm">Basic entertainment package</p>
-                    </div>
-                </div>
+                <?php
+                // Load packages from database for display
+                $display_packages_query = "SELECT package_name, price, package_description FROM dstv_packages WHERE is_active = 1 ORDER BY sort_order, package_name";
+                $display_packages_result = mysqli_query($conn, $display_packages_query);
+                
+                if ($display_packages_result && mysqli_num_rows($display_packages_result) > 0) {
+                    while ($pkg = mysqli_fetch_assoc($display_packages_result)) {
+                        $display_name = str_replace('DSTV ', '', $pkg['package_name']);
+                        ?>
+                        <div class="bg-white/5 backdrop-blur-lg border border-white/10 rounded-xl p-6 hover:bg-white/10 transition-all">
+                            <div class="text-center">
+                                <h4 class="text-white font-semibold text-lg mb-2"><?= htmlspecialchars($pkg['package_name']) ?></h4>
+                                <p class="text-red-400 font-bold text-2xl mb-3">GHC <?= number_format($pkg['price'], 2) ?></p>
+                                <p class="text-gray-300 text-sm"><?= htmlspecialchars($pkg['package_description'] ?: 'DSTV package') ?></p>
+                            </div>
+                        </div>
+                        <?php
+                    }
+                } else {
+                    // Fallback to hardcoded display if database is empty
+                    $fallback_packages = [
+                        ['DSTV Premium', 299, 'Premium entertainment with all channels'],
+                        ['DSTV Compact Plus', 149, 'Great variety of channels'],
+                        ['DSTV Compact', 99, 'Popular choice for families'],
+                        ['DSTV Confam', 79, 'Family entertainment package'],
+                        ['DSTV Yanga', 49, 'Sports and entertainment'],
+                        ['DSTV Padi', 29, 'Basic entertainment package']
+                    ];
+                    foreach ($fallback_packages as $pkg) {
+                        ?>
+                        <div class="bg-white/5 backdrop-blur-lg border border-white/10 rounded-xl p-6 hover:bg-white/10 transition-all">
+                            <div class="text-center">
+                                <h4 class="text-white font-semibold text-lg mb-2"><?= htmlspecialchars($pkg[0]) ?></h4>
+                                <p class="text-red-400 font-bold text-2xl mb-3">GHC <?= number_format($pkg[1], 2) ?></p>
+                                <p class="text-gray-300 text-sm"><?= htmlspecialchars($pkg[2]) ?></p>
+                            </div>
+                        </div>
+                        <?php
+                    }
+                }
+                ?>
             </div>
         </div>
     </div>

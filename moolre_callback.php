@@ -89,17 +89,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // Handle GET request (user redirect after payment)
+// Note: POST requests are handled above and exit early, so we only reach here for GET requests
 $reference = isset($_GET['ref']) ? trim($_GET['ref']) : '';
+$callbackEmail = isset($_GET['email']) ? trim($_GET['email']) : '';
+$callbackUserId = isset($_GET['user_id']) ? intval($_GET['user_id']) : 0;
 
-// If no reference in GET, try to get from webhook data or check recent transaction
+// If no reference in GET, try other parameter names Moolre might use
 if (empty($reference)) {
-    // Check if there's a transaction ID or other identifier
+    // Check common parameter names Moolre might use
+    $reference = isset($_GET['externalref']) ? trim($_GET['externalref']) : '';
+}
+if (empty($reference)) {
     $reference = isset($_GET['transactionid']) ? trim($_GET['transactionid']) : '';
 }
-
 if (empty($reference)) {
+    $reference = isset($_GET['reference']) ? trim($_GET['reference']) : '';
+}
+
+// If we have a transaction ID but no reference, we can try to look it up via Moolre API
+// But first, let's log the issue for debugging
+if (empty($reference)) {
+    $transactionId = isset($_GET['transactionid']) ? trim($_GET['transactionid']) : '';
+    error_log('Moolre callback: Missing reference parameter. GET params: ' . json_encode($_GET) . ', TransactionID: ' . $transactionId);
+    
+    // If we have transaction ID, we might be able to look it up, but it's not ideal
+    // For now, show a helpful error message
     http_response_code(400);
-    die('Invalid callback - missing reference');
+    die('Invalid callback - missing reference. Please contact support with your transaction details. Transaction ID: ' . htmlspecialchars($transactionId ?: 'N/A'));
 }
 
 // Initialize Moolre service
@@ -225,6 +241,66 @@ function updateOrderStatus($conn, $reference, $status, $transactionData) {
         }
         $stmt->close();
         return 'dstv_success.php?ref=' . urlencode($reference);
+    }
+    $stmt->close();
+    
+    // Check registration_orders
+    $stmt = $conn->prepare("SELECT id, status FROM registration_orders WHERE order_reference = ?");
+    $stmt->bind_param("s", $reference);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    
+    if ($result->num_rows > 0) {
+        $order = $result->fetch_assoc();
+        // SECURITY: Check if already paid
+        if ($order['status'] !== 'paid' && $order['status'] !== 'completed') {
+            $conn->begin_transaction();
+            try {
+                $checkStmt = $conn->prepare("SELECT * FROM registration_orders WHERE order_reference = ? FOR UPDATE");
+                $checkStmt->bind_param("s", $reference);
+                $checkStmt->execute();
+                $checkResult = $checkStmt->get_result();
+                $checkOrder = $checkResult->fetch_assoc();
+                $checkStmt->close();
+                
+                if ($checkOrder && $checkOrder['status'] !== 'paid' && $checkOrder['status'] !== 'completed') {
+                    // Update registration order status
+                    $updateStmt = $conn->prepare("UPDATE registration_orders SET status = 'paid', payment_reference = ?, payment_gateway = 'moolre', updated_at = NOW() WHERE order_reference = ? AND status = 'pending'");
+                    $paymentRef = $transactionData['transactionid'] ?? '';
+                    $updateStmt->bind_param("ss", $paymentRef, $reference);
+                    $updateStmt->execute();
+                    $updateStmt->close();
+                    
+                    // Create user account
+                    $initial_balance = 0.00;
+                    $create_user_stmt = $conn->prepare("INSERT INTO agents (username, email, password_hash, balance, role, created_at) VALUES (?, ?, ?, ?, ?, NOW())");
+                    $create_user_stmt->bind_param("sssds", $checkOrder['username'], $checkOrder['email'], $checkOrder['password_hash'], $initial_balance, $checkOrder['role']);
+                    
+                    if ($create_user_stmt->execute()) {
+                        // Mark registration as completed
+                        $complete_reg_stmt = $conn->prepare("UPDATE registration_orders SET status = 'completed', updated_at = NOW() WHERE order_reference = ?");
+                        $complete_reg_stmt->bind_param("s", $reference);
+                        $complete_reg_stmt->execute();
+                        $complete_reg_stmt->close();
+                        
+                        $conn->commit();
+                        $create_user_stmt->close();
+                        error_log("Registration completed successfully via Moolre: $reference");
+                    } else {
+                        $conn->rollback();
+                        error_log("Error creating user account for registration: " . $create_user_stmt->error);
+                        $create_user_stmt->close();
+                    }
+                } else {
+                    $conn->rollback();
+                }
+            } catch (Exception $e) {
+                $conn->rollback();
+                error_log("Moolre callback: Error processing registration: " . $e->getMessage());
+            }
+        }
+        $stmt->close();
+        return 'registration_success.php?ref=' . urlencode($reference);
     }
     $stmt->close();
     
@@ -384,27 +460,46 @@ function updateOrderStatus($conn, $reference, $status, $transactionData) {
     $stmt->close();
     
     // Check if it's a topup transaction (in orders_payments)
-    // SECURITY: Check if payment_reference column exists
-    $checkColumn = $conn->query("SHOW COLUMNS FROM orders_payments LIKE 'payment_reference'");
-    $hasPaymentRefColumn = $checkColumn && $checkColumn->num_rows > 0;
+    // SECURITY: Check if payment_reference column exists (cache result to avoid repeated queries)
+    static $hasPaymentRefColumn = null;
+    if ($hasPaymentRefColumn === null) {
+        $checkColumn = $conn->query("SHOW COLUMNS FROM orders_payments LIKE 'payment_reference'");
+        $hasPaymentRefColumn = $checkColumn && $checkColumn->num_rows > 0;
+    }
     
+    // Try payment_reference first if column exists, then fall back to ID if reference is numeric
     if ($hasPaymentRefColumn) {
-        $stmt = $conn->prepare("SELECT id, user_id, total_amount, payment_status FROM orders_payments WHERE payment_reference = ?");
-        $stmt->bind_param("s", $reference);
+        // Check both payment_reference and id (if reference is numeric)
+        if (is_numeric($reference)) {
+            $stmt = $conn->prepare("SELECT id, user_id, total_amount, payment_status FROM orders_payments WHERE payment_reference = ? OR id = ?");
+            $referenceId = intval($reference);
+            $stmt->bind_param("si", $reference, $referenceId);
+        } else {
+            $stmt = $conn->prepare("SELECT id, user_id, total_amount, payment_status FROM orders_payments WHERE payment_reference = ?");
+            $stmt->bind_param("s", $reference);
+        }
     } else {
+        // Column doesn't exist, only check by ID (must be numeric)
+        if (!is_numeric($reference)) {
+            return null; // Can't match non-numeric reference without payment_reference column
+        }
         $stmt = $conn->prepare("SELECT id, user_id, total_amount, payment_status FROM orders_payments WHERE id = ?");
-        $stmt->bind_param("i", intval($reference));
+        $referenceId = intval($reference);
+        $stmt->bind_param("i", $referenceId);
     }
     $stmt->execute();
     $result = $stmt->get_result();
+    $payment = $result->fetch_assoc();
+    $stmt->close();
     
-    if ($result->num_rows > 0) {
-        $payment = $result->fetch_assoc();
-        
+    if ($result->num_rows > 0 && $payment) {
+        // Record exists - process normally
         // SECURITY: Check if already processed
         if ($payment['payment_status'] !== 'completed') {
             $userId = $payment['user_id'];
-            $amount = floatval($transactionData['amount'] ?? $payment['total_amount']);
+            // Use 'value' field - this is the actual credited amount (amount minus fees)
+            // According to Moolre docs: value = actual amount credited, amount = amount before fees
+            $amount = floatval($transactionData['value'] ?? $transactionData['amount'] ?? $payment['total_amount']);
             $paymentId = $payment['id'];
             
             $conn->begin_transaction();
@@ -442,6 +537,7 @@ function updateOrderStatus($conn, $reference, $status, $transactionData) {
                     BalanceHistory::log($conn, $userId, $amount, 'topup', null, $txId);
                     
                     $conn->commit();
+                    error_log("Moolre callback: Topup processed successfully - Reference: $reference, User: $userId, Amount: $amount");
                 } else {
                     $conn->rollback();
                 }
@@ -451,10 +547,78 @@ function updateOrderStatus($conn, $reference, $status, $transactionData) {
             }
         }
         
-        $stmt->close();
         return 'user_index.php?topup=success&amount=' . urlencode(number_format($amount ?? 0, 2));
     }
-    $stmt->close();
+    
+    // No record found - this is likely a topup that needs to be created
+    // Try to find user by email or user_id from callback params
+    $userId = 0;
+    if ($callbackUserId > 0) {
+        $userId = $callbackUserId;
+    } elseif (!empty($callbackEmail)) {
+        // Look up user by email
+        $userStmt = $conn->prepare("SELECT id FROM agents WHERE email = ? LIMIT 1");
+        $userStmt->bind_param("s", $callbackEmail);
+        $userStmt->execute();
+        $userResult = $userStmt->get_result();
+        if ($user = $userResult->fetch_assoc()) {
+            $userId = $user['id'];
+        }
+        $userStmt->close();
+    }
+    
+    // If we found a user, create the payment record and credit account
+    if ($userId > 0) {
+        // Use 'value' field - this is the actual credited amount (amount minus fees)
+        // According to Moolre docs: value = actual amount credited, amount = amount before fees
+        $amount = floatval($transactionData['value'] ?? $transactionData['amount'] ?? 0);
+        
+        if ($amount <= 0) {
+            error_log("Moolre callback: Invalid amount ($amount) for topup reference: $reference");
+            return null;
+        }
+        
+        $conn->begin_transaction();
+        try {
+            // Create payment record first
+            if ($hasPaymentRefColumn) {
+                $insertStmt = $conn->prepare("INSERT INTO orders_payments (user_id, total_amount, payment_method, payment_status, payment_reference, created_at) VALUES (?, ?, 'moolre', 'completed', ?, NOW())");
+                $insertStmt->bind_param("ids", $userId, $amount, $reference);
+            } else {
+                $insertStmt = $conn->prepare("INSERT INTO orders_payments (user_id, total_amount, payment_method, payment_status, created_at) VALUES (?, ?, 'moolre', 'completed', NOW())");
+                $insertStmt->bind_param("id", $userId, $amount);
+            }
+            $insertStmt->execute();
+            $insertStmt->close();
+            
+            // Get balance with lock
+            $balanceStmt = $conn->prepare("SELECT balance FROM agents WHERE id = ? FOR UPDATE");
+            $balanceStmt->bind_param("i", $userId);
+            $balanceStmt->execute();
+            $balanceResult = $balanceStmt->get_result();
+            $balanceStmt->close();
+            
+            // Update user balance
+            $updateStmt = $conn->prepare("UPDATE agents SET balance = balance + ? WHERE id = ?");
+            $updateStmt->bind_param("di", $amount, $userId);
+            $updateStmt->execute();
+            $updateStmt->close();
+            
+            // Log balance history
+            $txId = $transactionData['transactionid'] ?? '';
+            BalanceHistory::log($conn, $userId, $amount, 'topup', null, $txId);
+            
+            $conn->commit();
+            error_log("Moolre callback: Topup created and processed - Reference: $reference, User: $userId, Amount: $amount");
+            
+            return 'user_index.php?topup=success&amount=' . urlencode(number_format($amount, 2));
+        } catch (Exception $e) {
+            $conn->rollback();
+            error_log("Moolre callback: Error creating topup payment: " . $e->getMessage());
+        }
+    } else {
+        error_log("Moolre callback: Could not find user for topup reference: $reference, Email: $callbackEmail, UserID: $callbackUserId");
+    }
     
     // No matching order found
     return null;
@@ -535,36 +699,196 @@ function processSuccessfulPayment($conn, $data) {
     $stmt->close();
     
     // Check orders_payments (topups)
-    $stmt = $conn->prepare("SELECT id, user_id FROM orders_payments WHERE payment_reference = ? OR id = ?");
-    $stmt->bind_param("si", $externalRef, $externalRef);
+    // SECURITY: Check if payment_reference column exists
+    static $hasPaymentRefColumnWebhook = null;
+    if ($hasPaymentRefColumnWebhook === null) {
+        $checkColumn = $conn->query("SHOW COLUMNS FROM orders_payments LIKE 'payment_reference'");
+        $hasPaymentRefColumnWebhook = $checkColumn && $checkColumn->num_rows > 0;
+    }
+    
+    // Build query based on column existence and reference type
+    if ($hasPaymentRefColumnWebhook) {
+        // Column exists - check both payment_reference and id (if reference is numeric)
+        if (is_numeric($externalRef)) {
+            $stmt = $conn->prepare("SELECT id, user_id, payment_status FROM orders_payments WHERE payment_reference = ? OR id = ?");
+            $externalRefId = intval($externalRef);
+            $stmt->bind_param("si", $externalRef, $externalRefId);
+        } else {
+            $stmt = $conn->prepare("SELECT id, user_id, payment_status FROM orders_payments WHERE payment_reference = ?");
+            $stmt->bind_param("s", $externalRef);
+        }
+    } else {
+        // Column doesn't exist - only check by ID (must be numeric)
+        if (!is_numeric($externalRef)) {
+            return; // Can't match non-numeric reference without payment_reference column
+        }
+        $stmt = $conn->prepare("SELECT id, user_id, payment_status FROM orders_payments WHERE id = ?");
+        $externalRefId = intval($externalRef);
+        $stmt->bind_param("i", $externalRefId);
+    }
+    
     $stmt->execute();
     $result = $stmt->get_result();
     
     if ($result->num_rows > 0) {
         $payment = $result->fetch_assoc();
+        
+        // SECURITY: Check if already processed to prevent duplicates
+        if ($payment['payment_status'] === 'completed') {
+            error_log("Moolre Webhook: Payment $externalRef already processed - preventing duplicate");
+            $stmt->close();
+            return;
+        }
+        
         $userId = $payment['user_id'];
-        
-        // Update user balance
-        $updateStmt = $conn->prepare("UPDATE agents SET balance = balance + ? WHERE id = ?");
-        $updateStmt->bind_param("di", $amount, $userId);
-        $updateStmt->execute();
-        $updateStmt->close();
-        
-        // Update payment status
-        $updateStmt = $conn->prepare("UPDATE orders_payments SET payment_status = 'completed', payment_method = 'moolre', payment_reference = ? WHERE id = ?");
         $paymentId = $payment['id'];
-        $updateStmt->bind_param("si", $transactionId, $paymentId);
-        $updateStmt->execute();
-        $updateStmt->close();
         
-        // Log balance history
-        BalanceHistory::log($conn, $userId, $amount, 'payment', null, null);
+        // SECURITY: Use transaction to ensure atomicity
+        $conn->begin_transaction();
+        try {
+            // Re-check with FOR UPDATE lock to prevent race conditions
+            $checkStmt = $conn->prepare("SELECT id, payment_status FROM orders_payments WHERE id = ? FOR UPDATE");
+            $checkStmt->bind_param("i", $paymentId);
+            $checkStmt->execute();
+            $checkResult = $checkStmt->get_result();
+            $checkPayment = $checkResult->fetch_assoc();
+            $checkStmt->close();
+            
+            if ($checkPayment && $checkPayment['payment_status'] !== 'completed') {
+                // Get balance with lock
+                $balanceStmt = $conn->prepare("SELECT balance FROM agents WHERE id = ? FOR UPDATE");
+                $balanceStmt->bind_param("i", $userId);
+                $balanceStmt->execute();
+                $balanceStmt->get_result();
+                $balanceStmt->close();
+                
+                // Update user balance
+                $updateStmt = $conn->prepare("UPDATE agents SET balance = balance + ? WHERE id = ?");
+                $updateStmt->bind_param("di", $amount, $userId);
+                $updateStmt->execute();
+                $updateStmt->close();
+                
+                // Update payment status
+                $updateStmt = $conn->prepare("UPDATE orders_payments SET payment_status = 'completed', payment_method = 'moolre', payment_reference = ? WHERE id = ? AND payment_status != 'completed'");
+                $updateStmt->bind_param("si", $transactionId, $paymentId);
+                $updateStmt->execute();
+                $updateStmt->close();
+                
+                // Log balance history
+                BalanceHistory::log($conn, $userId, $amount, 'payment', null, $transactionId);
+                
+                $conn->commit();
+                error_log("Moolre Webhook: Updated topup payment $externalRef");
+            } else {
+                $conn->rollback();
+                error_log("Moolre Webhook: Payment $externalRef already processed (race condition) - preventing duplicate");
+            }
+        } catch (Exception $e) {
+            $conn->rollback();
+            error_log("Moolre Webhook: Error processing topup payment: " . $e->getMessage());
+        }
         
         $stmt->close();
-        error_log("Moolre Webhook: Updated topup payment $externalRef");
         return;
     }
     $stmt->close();
+    
+    // No matching order found - check if this is a topup and try to find user
+    // Check metadata if available (from webhook data)
+    $metadata = $data['metadata'] ?? [];
+    $topupEmail = $metadata['email'] ?? '';
+    $topupUserId = isset($metadata['user_id']) ? intval($metadata['user_id']) : 0;
+    
+    // If we have email or user_id, try to create payment record and credit account
+    if (!empty($topupEmail) || $topupUserId > 0) {
+        $userId = null;
+        
+        if ($topupUserId > 0) {
+            // Verify user exists
+            $userStmt = $conn->prepare("SELECT id FROM agents WHERE id = ? LIMIT 1");
+            $userStmt->bind_param("i", $topupUserId);
+            $userStmt->execute();
+            $userResult = $userStmt->get_result();
+            if ($user = $userResult->fetch_assoc()) {
+                $userId = $user['id'];
+            }
+            $userStmt->close();
+        }
+        
+        if (!$userId && !empty($topupEmail)) {
+            // Look up user by email
+            $userStmt = $conn->prepare("SELECT id FROM agents WHERE email = ? LIMIT 1");
+            $userStmt->bind_param("s", $topupEmail);
+            $userStmt->execute();
+            $userResult = $userStmt->get_result();
+            if ($user = $userResult->fetch_assoc()) {
+                $userId = $user['id'];
+            }
+            $userStmt->close();
+        }
+        
+        if ($userId) {
+            // Create payment record and credit account
+            $conn->begin_transaction();
+            try {
+                // Re-check with lock to prevent duplicates
+                if ($hasPaymentRefColumnWebhook) {
+                    $checkStmt = $conn->prepare("SELECT id, payment_status FROM orders_payments WHERE payment_reference = ? FOR UPDATE");
+                    $checkStmt->bind_param("s", $externalRef);
+                } else {
+                    // Can't check by reference without column, skip duplicate check
+                    $checkStmt = null;
+                }
+                
+                $existingPayment = null;
+                if ($checkStmt) {
+                    $checkStmt->execute();
+                    $checkResult = $checkStmt->get_result();
+                    $existingPayment = $checkResult->fetch_assoc();
+                    $checkStmt->close();
+                }
+                
+                if (!$existingPayment || $existingPayment['payment_status'] !== 'completed') {
+                    // Create payment record
+                    if ($hasPaymentRefColumnWebhook) {
+                        $insertStmt = $conn->prepare("INSERT INTO orders_payments (user_id, total_amount, payment_method, payment_status, payment_reference, created_at) VALUES (?, ?, 'moolre', 'completed', ?, NOW())");
+                        $insertStmt->bind_param("ids", $userId, $amount, $externalRef);
+                    } else {
+                        $insertStmt = $conn->prepare("INSERT INTO orders_payments (user_id, total_amount, payment_method, payment_status, created_at) VALUES (?, ?, 'moolre', 'completed', NOW())");
+                        $insertStmt->bind_param("id", $userId, $amount);
+                    }
+                    $insertStmt->execute();
+                    $insertStmt->close();
+                    
+                    // Get balance with lock
+                    $balanceStmt = $conn->prepare("SELECT balance FROM agents WHERE id = ? FOR UPDATE");
+                    $balanceStmt->bind_param("i", $userId);
+                    $balanceStmt->execute();
+                    $balanceStmt->get_result();
+                    $balanceStmt->close();
+                    
+                    // Update user balance
+                    $updateStmt = $conn->prepare("UPDATE agents SET balance = balance + ? WHERE id = ?");
+                    $updateStmt->bind_param("di", $amount, $userId);
+                    $updateStmt->execute();
+                    $updateStmt->close();
+                    
+                    // Log balance history
+                    BalanceHistory::log($conn, $userId, $amount, 'topup', null, $transactionId);
+                    
+                    $conn->commit();
+                    error_log("Moolre Webhook: Created topup payment record and credited account - Reference: $externalRef, User: $userId, Amount: $amount");
+                    return;
+                } else {
+                    $conn->rollback();
+                    error_log("Moolre Webhook: Payment $externalRef already processed - preventing duplicate");
+                }
+            } catch (Exception $e) {
+                $conn->rollback();
+                error_log("Moolre Webhook: Error creating topup payment record: " . $e->getMessage());
+            }
+        }
+    }
     
     error_log("Moolre Webhook: No matching order found for reference: $externalRef");
 }

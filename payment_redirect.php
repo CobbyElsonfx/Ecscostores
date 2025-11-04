@@ -145,6 +145,19 @@ function fetchPaymentContactInfo($conn, $reference, $paymentType, $userId) {
                 }
                 break;
                 
+            case 'registration':
+                // Get email from registration_orders table
+                $stmt = $conn->prepare("SELECT email FROM registration_orders WHERE order_reference = ? LIMIT 1");
+                $stmt->bind_param("s", $reference);
+                $stmt->execute();
+                $data = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                
+                if ($data) {
+                    $result['email'] = $data['email'];
+                }
+                break;
+                
             case 'bundle':
             case 'dstv':
             case 'waec':

@@ -54,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             } else {
                 $check_username_stmt->close();
                 
-                // Check if email already exists
+                // Check if email already exists in agents table
                 $check_email_stmt = $conn->prepare("SELECT id FROM agents WHERE email = ?");
                 $check_email_stmt->bind_param("s", $email);
                 $check_email_stmt->execute();
@@ -66,49 +66,100 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 } else {
                     $check_email_stmt->close();
                     
-                    // Hash the password
-                    $password_hash = password_hash($password, PASSWORD_BCRYPT);
+                    // Check if email exists in pending registration orders
+                    $check_pending_stmt = $conn->prepare("SELECT id FROM registration_orders WHERE email = ? AND status = 'pending'");
+                    $check_pending_stmt->bind_param("s", $email);
+                    $check_pending_stmt->execute();
+                    $pending_result = $check_pending_stmt->get_result();
                     
-                    // Set initial balance based on role
-                    // All new registrations start with 0 balance
-                    $initial_balance = 0.00;
-                    
-                    // Insert new agent
-                    $stmt = $conn->prepare("INSERT INTO agents (username, email, password_hash, balance, role, created_at) VALUES (?, ?, ?, ?, ?, NOW())");
-                    $stmt->bind_param("sssds", $username, $email, $password_hash, $initial_balance, $role);
-                    
-                    if ($stmt->execute()) {
-                        $success_message = 'Account created successfully! You can now login with your credentials.';
-                        // Clear form data
-                        $username = $email = $password = $confirm_password = '';
-                        $role = 'agent';
+                    if ($pending_result->num_rows > 0) {
+                        $check_pending_stmt->close();
+                        $error_message = 'A registration with this email is already pending. Please check your email or contact support.';
                     } else {
-                        // Get detailed error information
-                        $error_code = $stmt->errno;
-                        $error_text = $stmt->error;
-                        error_log("Registration database error - Code: $error_code, Message: $error_text, Role attempted: $role");
+                        $check_pending_stmt->close();
                         
-                        // Check if it's an enum validation error
-                        if ($error_code == 1265 || $error_code == 1366) {
-                            // Query database to get valid enum values
-                            $enum_query = "SHOW COLUMNS FROM agents WHERE Field = 'role'";
-                            $enum_result = mysqli_query($conn, $enum_query);
-                            $valid_roles = ['agent', 'customer', 'super_agent'];
+                        // Get registration fee for the selected role
+                        $fee_stmt = $conn->prepare("SELECT fee_amount, is_active FROM registration_fees WHERE role = ?");
+                        $fee_stmt->bind_param("s", $role);
+                        $fee_stmt->execute();
+                        $fee_result = $fee_stmt->get_result();
+                        $fee_data = $fee_result->fetch_assoc();
+                        $fee_stmt->close();
+                        
+                        $registration_fee = 0;
+                        $fees_enabled = false;
+                        
+                        if ($fee_data) {
+                            $registration_fee = floatval($fee_data['fee_amount']);
+                            $fees_enabled = (intval($fee_data['is_active']) == 1 && $registration_fee > 0);
+                        }
+                        
+                        // Hash the password
+                        $password_hash = password_hash($password, PASSWORD_BCRYPT);
+                        
+                        // If registration fee is required, create pending registration order
+                        if ($fees_enabled && $registration_fee > 0) {
+                            // Generate order reference
+                            $order_reference = 'REG' . date('Ymd') . strtoupper(substr(uniqid(), -6));
                             
-                            if ($enum_result && $enum_row = mysqli_fetch_assoc($enum_result)) {
-                                $type = $enum_row['Type'];
-                                if (preg_match("/enum\('(.+)'\)/", $type, $matches)) {
-                                    $valid_roles = explode("','", $matches[1]);
+                            // Insert into registration_orders table
+                            $reg_stmt = $conn->prepare("INSERT INTO registration_orders (order_reference, username, email, password_hash, role, fee_amount, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')");
+                            $reg_stmt->bind_param("sssssd", $order_reference, $username, $email, $password_hash, $role, $registration_fee);
+                            
+                            if ($reg_stmt->execute()) {
+                                $reg_stmt->close();
+                                
+                                // Redirect to payment
+                                $amount_in_kobo = intval($registration_fee * 100);
+                                header("Location: payment_redirect.php?ref=" . urlencode($order_reference) . "&amount=" . $amount_in_kobo . "&email=" . urlencode($email) . "&type=registration");
+                                exit;
+                            } else {
+                                $error_message = 'Failed to create registration order. Please try again.';
+                                error_log("Registration order creation error: " . $reg_stmt->error);
+                                $reg_stmt->close();
+                            }
+                        } else {
+                            // Free registration - create account directly
+                            $initial_balance = 0.00;
+                            
+                            // Insert new agent
+                            $stmt = $conn->prepare("INSERT INTO agents (username, email, password_hash, balance, role, created_at) VALUES (?, ?, ?, ?, ?, NOW())");
+                            $stmt->bind_param("sssds", $username, $email, $password_hash, $initial_balance, $role);
+                            
+                            if ($stmt->execute()) {
+                                $success_message = 'Account created successfully! You can now login with your credentials.';
+                                // Clear form data
+                                $username = $email = $password = $confirm_password = '';
+                                $role = 'agent';
+                            } else {
+                                // Get detailed error information
+                                $error_code = $stmt->errno;
+                                $error_text = $stmt->error;
+                                error_log("Registration database error - Code: $error_code, Message: $error_text, Role attempted: $role");
+                                
+                                // Check if it's an enum validation error
+                                if ($error_code == 1265 || $error_code == 1366) {
+                                    // Query database to get valid enum values
+                                    $enum_query = "SHOW COLUMNS FROM agents WHERE Field = 'role'";
+                                    $enum_result = mysqli_query($conn, $enum_query);
+                                    $valid_roles = ['agent', 'customer', 'super_agent'];
+                                    
+                                    if ($enum_result && $enum_row = mysqli_fetch_assoc($enum_result)) {
+                                        $type = $enum_row['Type'];
+                                        if (preg_match("/enum\('(.+)'\)/", $type, $matches)) {
+                                            $valid_roles = explode("','", $matches[1]);
+                                        }
+                                    }
+                                    
+                                    $error_message = "Invalid role selected. The role '$role' is not allowed. Valid roles are: " . implode(', ', $valid_roles);
+                                } else {
+                                    $error_message = 'Database error occurred. Please try again. Error: ' . htmlspecialchars($error_text);
                                 }
                             }
                             
-                            $error_message = "Invalid role selected. The role '$role' is not allowed. Valid roles are: " . implode(', ', $valid_roles);
-                        } else {
-                            $error_message = 'Database error occurred. Please try again. Error: ' . htmlspecialchars($error_text);
+                            $stmt->close();
                         }
                     }
-                    
-                    $stmt->close();
                 }
             }
         } catch (Exception $e) {
@@ -246,16 +297,30 @@ require_once 'header.php';
                             class="w-full bg-white/10 rounded-lg p-2.5 text-white text-sm focus:ring-2 focus:ring-purple-500 focus:outline-none dark-select"
                             required>
                         <option value="">Select account type</option>
-                        <option value="agent" <?php echo (!isset($role) || $role === 'agent') ? 'selected' : ''; ?>>Agent - Data bundle reseller</option>
-                        <option value="customer" <?php echo (isset($role) && $role === 'customer') ? 'selected' : ''; ?>>Customer - End user</option>
+                        <option value="agent" <?php echo (!isset($role) || $role === 'agent') ? 'selected' : ''; ?>>Agent </option>
+                        <option value="customer" <?php echo (isset($role) && $role === 'customer') ? 'selected' : ''; ?>>Customer</option>
                     </select>
                     <p class="text-xs text-gray-400 mt-1.5">
                         <i class="fas fa-info-circle mr-1"></i>Super agent accounts can be assigned by administrators
                     </p>
                 </div>
 
+                <!-- Registration Fee Display -->
+                <div id="registration-fee-display" class="hidden bg-white/5 border border-white/10 rounded-lg p-4">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm text-gray-300">Registration Fee</p>
+                            <p class="text-xs text-gray-400">Required for account creation</p>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-2xl font-bold text-green-400" id="fee-amount">GHC 0.00</p>
+                            <p class="text-xs text-gray-400" id="fee-status">Free Registration</p>
+                        </div>
+                    </div>
+                </div>
+
                 <button type="submit" class="w-full bg-purple-600 text-white py-2.5 rounded-lg text-sm font-semibold hover:bg-purple-700">
-                    <i class="fas fa-user-plus mr-2"></i>Create Account
+                    <i class="fas fa-user-plus mr-2"></i><span id="submit-text">Create Account</span>
                 </button>
             </form>
 
@@ -346,19 +411,78 @@ require_once 'header.php';
             }
         }
 
+        // Load registration fee when role is selected
+        function loadRegistrationFee(role) {
+            if (!role) {
+                document.getElementById('registration-fee-display').classList.add('hidden');
+                document.getElementById('submit-text').textContent = 'Create Account';
+                return;
+            }
+            
+            fetch(`api/get_registration_fee.php?role=${encodeURIComponent(role)}`)
+                .then(response => response.json())
+                .then(data => {
+                    const feeDisplay = document.getElementById('registration-fee-display');
+                    const feeAmount = document.getElementById('fee-amount');
+                    const feeStatus = document.getElementById('fee-status');
+                    const submitText = document.getElementById('submit-text');
+                    
+                    if (data.success) {
+                        if (data.is_free) {
+                            feeDisplay.classList.add('hidden');
+                            submitText.textContent = 'Create Account';
+                        } else {
+                            feeDisplay.classList.remove('hidden');
+                            feeAmount.textContent = 'GHC ' + parseFloat(data.fee_amount).toFixed(2);
+                            feeStatus.textContent = 'Payment Required';
+                            submitText.textContent = 'Continue to Payment';
+                        }
+                    }
+                })
+                .catch(error => {
+                    console.error('Error loading registration fee:', error);
+                });
+        }
+
         // Interactive effects
         document.addEventListener('DOMContentLoaded', function() {
             // Auto-focus on username field
             document.getElementById('username').focus();
             
+            // Role selection change handler
+            const roleSelect = document.getElementById('role');
+            roleSelect.addEventListener('change', function() {
+                loadRegistrationFee(this.value);
+            });
+            
+            // Load fee for initially selected role
+            if (roleSelect.value) {
+                loadRegistrationFee(roleSelect.value);
+            }
 
             // Add loading state to submit button
             const form = document.querySelector('form');
             const submitBtn = document.querySelector('button[type="submit"]');
             
-            form.addEventListener('submit', function() {
-                submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Creating Account...';
-                submitBtn.disabled = true;
+            form.addEventListener('submit', function(e) {
+                const role = roleSelect.value;
+                if (role) {
+                    // Check if payment is required
+                    fetch(`api/get_registration_fee.php?role=${encodeURIComponent(role)}`)
+                        .then(response => response.json())
+                        .then(data => {
+                            if (data.success && !data.is_free) {
+                                submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Processing...';
+                                submitBtn.disabled = true;
+                            } else {
+                                submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Creating Account...';
+                                submitBtn.disabled = true;
+                            }
+                        });
+                } else {
+                    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Creating Account...';
+                    submitBtn.disabled = true;
+                }
             });
         });
     </script>
