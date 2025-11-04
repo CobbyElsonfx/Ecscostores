@@ -61,8 +61,23 @@ $whatsappLink = $contactConfig->getWhatsAppLink();
                 </div>
             </div>
         </div>
-        <div class="border-t border-white/10 py-6 text-center">
-            <p class="text-gray-400">&copy; <?= date('Y') ?> <?= htmlspecialchars($companyName) ?>. All rights reserved.</p>
+        <div class="border-t border-white/10 py-6">
+            <div class="container mx-auto px-4">
+                <div class="flex flex-col md:flex-row justify-between items-center gap-4">
+                    <p class="text-gray-400 text-center md:text-left">&copy; <?= date('Y') ?> <?= htmlspecialchars($companyName) ?>. All rights reserved.</p>
+                    
+                    <!-- PWA Install Button -->
+                    <button 
+                        id="pwa-install-footer-btn" 
+                        onclick="installApp()" 
+                        class="hidden px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-lg font-semibold text-sm hover:from-blue-700 hover:to-indigo-700 transition-all duration-200 transform hover:scale-105 shadow-lg flex items-center space-x-2"
+                        style="display: none;"
+                    >
+                        <i class="fas fa-download"></i>
+                        <span>Install App</span>
+                    </button>
+                </div>
+            </div>
         </div>
     </footer>
 
@@ -88,21 +103,75 @@ $whatsappLink = $contactConfig->getWhatsAppLink();
     // Scroll to top functionality
     const scrollToTopBtn = document.getElementById('scrollToTop');
     
-    window.addEventListener('scroll', function() {
-        if (window.pageYOffset > 300) {
-            scrollToTopBtn.classList.remove('opacity-0', 'invisible');
-            scrollToTopBtn.classList.add('opacity-100', 'visible');
-        } else {
-            scrollToTopBtn.classList.add('opacity-0', 'invisible');
-            scrollToTopBtn.classList.remove('opacity-100', 'visible');
+    if (scrollToTopBtn) {
+        window.addEventListener('scroll', function() {
+            if (window.pageYOffset > 300) {
+                scrollToTopBtn.classList.remove('opacity-0', 'invisible');
+                scrollToTopBtn.classList.add('opacity-100', 'visible');
+            } else {
+                scrollToTopBtn.classList.add('opacity-0', 'invisible');
+                scrollToTopBtn.classList.remove('opacity-100', 'visible');
+            }
+        });
+        
+        scrollToTopBtn.addEventListener('click', function() {
+            window.scrollTo({
+                top: 0,
+                behavior: 'smooth'
+            });
+        });
+    }
+    
+    // Show/hide PWA install button in footer
+    function updateFooterInstallButton() {
+        const footerBtn = document.getElementById('pwa-install-footer-btn');
+        if (!footerBtn) return;
+        
+        // Check if already installed
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches;
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+        
+        // Hide if already installed or if deferredPrompt is not available
+        if (isStandalone) {
+            footerBtn.style.display = 'none';
+            return;
         }
+        
+        // For iOS, always show the button
+        if (isIOS) {
+            footerBtn.style.display = 'flex';
+            footerBtn.classList.remove('hidden');
+            return;
+        }
+        
+        // For other browsers, show if beforeinstallprompt is available
+        // Check if window.installApp exists and deferredPrompt is available
+        if (typeof window.installApp === 'function') {
+            // Check if deferredPrompt is available (stored globally)
+            if (window.deferredPrompt !== null && window.deferredPrompt !== undefined) {
+                footerBtn.style.display = 'flex';
+                footerBtn.classList.remove('hidden');
+            } else {
+                footerBtn.style.display = 'none';
+            }
+        } else {
+            footerBtn.style.display = 'none';
+        }
+    }
+    
+    // Update footer button visibility when page loads
+    window.addEventListener('load', function() {
+        setTimeout(updateFooterInstallButton, 1000);
     });
     
-    scrollToTopBtn.addEventListener('click', function() {
-        window.scrollTo({
-            top: 0,
-            behavior: 'smooth'
-        });
+    // Update footer button when beforeinstallprompt fires
+    document.addEventListener('beforeinstallprompt', function() {
+        setTimeout(updateFooterInstallButton, 500);
+    });
+    
+    // Update footer button when app is installed
+    window.addEventListener('appinstalled', function() {
+        setTimeout(updateFooterInstallButton, 100);
     });
 </script>
 

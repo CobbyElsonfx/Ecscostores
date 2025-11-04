@@ -132,7 +132,7 @@ try {
     }
     $filename = $filename_prefix . '_export_' . date('Y-m-d_H-i-s') . '.csv';
     
-    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Type: text/tab-separated-values; charset=utf-8');
     header('Content-Disposition: attachment; filename="' . $filename . '"');
     header('Cache-Control: no-cache, no-store, must-revalidate');
     header('Pragma: no-cache');
@@ -144,10 +144,11 @@ try {
     // Add BOM for UTF-8 to ensure proper encoding in Excel
     fprintf($output, chr(0xEF).chr(0xBB).chr(0xBF));
     
-    // Write CSV header
-    fputcsv($output, ['Beneficiary Number', 'Size in GB', 'Size in MB'], ',');
+    // Write CSV header: Beneficiary Number, Size in GB, Size in MB, (empty), Size in MB
+    // Use tab delimiter for better Excel compatibility
+    fputcsv($output, ['Beneficiary Number', 'Size in GB', 'Size in MB', '', 'Size in MB'], "\t");
     
-    // Write data rows in the format: Beneficiary Number, Size in GB, Size in MB
+    // Write data rows in the format: Beneficiary Number, Size in GB, Size in MB, (empty), Size in MB
     while ($row = $result->fetch_assoc()) {
         // Convert package size to GB and MB
         $package_size_gb = '';
@@ -172,9 +173,11 @@ try {
         $csv_row = [
             $row['beneficiary_number'], // Beneficiary Number (first column)
             $package_size_gb, // Size in GB (second column)
-            $package_size_mb // Size in MB (third column)
+            $package_size_mb, // Size in MB (third column)
+            '', // Empty column (fourth column)
+            $package_size_mb // Size in MB again (fifth column)
         ];
-        fputcsv($output, $csv_row, ','); // Use comma separator for standard CSV
+        fputcsv($output, $csv_row, "\t"); // Use tab separator for Excel compatibility
     }
     
     fclose($output);

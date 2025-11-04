@@ -26,7 +26,6 @@ const assetPath = (path) => {
 const PRECACHE_ASSETS = [
   assetPath('assets/css/dark-theme.css'),
   assetPath('assets/css/font-awesome.min.css'),
-  assetPath('assets/images/logo.JPG'),
   assetPath('assets/js/jquery.min.js')
 ].filter(url => url); // Remove empty strings
 
@@ -37,7 +36,23 @@ self.addEventListener('install', (event) => {
     caches.open(CACHE_NAME)
       .then((cache) => {
         console.log('[Service Worker] Caching static assets');
-        return cache.addAll(PRECACHE_ASSETS.map(url => new Request(url, {cache: 'reload'})));
+        // Cache assets individually to handle failures gracefully
+        return Promise.allSettled(
+          PRECACHE_ASSETS.map(url => {
+            return fetch(new Request(url, {cache: 'reload'}))
+              .then(response => {
+                if (response.ok) {
+                  return cache.put(url, response);
+                } else {
+                  console.warn('[Service Worker] Failed to cache:', url, response.status);
+                }
+              })
+              .catch(error => {
+                console.warn('[Service Worker] Failed to cache:', url, error.message);
+                // Don't throw - continue with other assets
+              });
+          })
+        );
       })
       .then(() => {
         console.log('[Service Worker] Installation complete');
@@ -45,6 +60,8 @@ self.addEventListener('install', (event) => {
       })
       .catch((error) => {
         console.error('[Service Worker] Installation failed:', error);
+        // Still activate even if caching fails
+        return self.skipWaiting();
       })
   );
 });
@@ -163,8 +180,8 @@ self.addEventListener('push', (event) => {
   console.log('[Service Worker] Push notification received');
   const options = {
     body: event.data ? event.data.text() : 'New update available',
-    icon: assetPath('assets/images/logo.JPG'),
-    badge: assetPath('assets/images/logo.JPG'),
+            icon: '/favicon.png',
+            badge: '/favicon.png',
     vibrate: [200, 100, 200],
     tag: 'escostores-notification',
     requireInteraction: false

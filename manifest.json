@@ -10,51 +10,51 @@
   "scope": "./",
   "icons": [
     {
-      "src": "./assets/images/logo.JPG",
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%230ea5e9'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial' font-size='240' font-weight='bold' fill='white'%3EE%3C/text%3E%3C/svg%3E",
       "sizes": "72x72",
-      "type": "image/jpeg",
+      "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "./assets/images/logo.JPG",
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%230ea5e9'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial' font-size='240' font-weight='bold' fill='white'%3EE%3C/text%3E%3C/svg%3E",
       "sizes": "96x96",
-      "type": "image/jpeg",
+      "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "./assets/images/logo.JPG",
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%230ea5e9'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial' font-size='240' font-weight='bold' fill='white'%3EE%3C/text%3E%3C/svg%3E",
       "sizes": "128x128",
-      "type": "image/jpeg",
+      "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "./assets/images/logo.JPG",
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%230ea5e9'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial' font-size='240' font-weight='bold' fill='white'%3EE%3C/text%3E%3C/svg%3E",
       "sizes": "144x144",
-      "type": "image/jpeg",
+      "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "./assets/images/logo.JPG",
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%230ea5e9'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial' font-size='240' font-weight='bold' fill='white'%3EE%3C/text%3E%3C/svg%3E",
       "sizes": "152x152",
-      "type": "image/jpeg",
+      "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "./assets/images/logo.JPG",
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%230ea5e9'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial' font-size='240' font-weight='bold' fill='white'%3EE%3C/text%3E%3C/svg%3E",
       "sizes": "192x192",
-      "type": "image/jpeg",
+      "type": "image/svg+xml",
       "purpose": "any maskable"
     },
     {
-      "src": "./assets/images/logo.JPG",
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%230ea5e9'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial' font-size='240' font-weight='bold' fill='white'%3EE%3C/text%3E%3C/svg%3E",
       "sizes": "384x384",
-      "type": "image/jpeg",
+      "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "./assets/images/logo.JPG",
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%230ea5e9'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial' font-size='240' font-weight='bold' fill='white'%3EE%3C/text%3E%3C/svg%3E",
       "sizes": "512x512",
-      "type": "image/jpeg",
+      "type": "image/svg+xml",
       "purpose": "any maskable"
     }
   ],
@@ -64,39 +64,20 @@
       "name": "Buy Data",
       "short_name": "Data",
       "description": "Purchase data bundles",
-      "url": "./login.php",
-      "icons": [
-        {
-          "src": "./assets/images/logo.JPG",
-          "sizes": "96x96"
-        }
-      ]
+      "url": "./login.php"
     },
     {
       "name": "DSTV",
       "short_name": "DSTV",
       "description": "Subscribe to DSTV",
-      "url": "./dstv.php",
-      "icons": [
-        {
-          "src": "./assets/images/logo.JPG",
-          "sizes": "96x96"
-        }
-      ]
+      "url": "./dstv.php"
     },
     {
       "name": "WAEC Pins",
       "short_name": "WAEC",
       "description": "Buy WAEC checker pins",
-      "url": "./waec.php",
-      "icons": [
-        {
-          "src": "./assets/images/logo.JPG",
-          "sizes": "96x96"
-        }
-      ]
+      "url": "./waec.php"
     }
   ],
   "prefer_related_applications": false
 }
-

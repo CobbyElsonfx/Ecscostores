@@ -513,6 +513,9 @@ m
                 let deferredPrompt;
                 let installBanner = null;
                 
+                // Make deferredPrompt globally accessible for footer button
+                window.deferredPrompt = null;
+                
                 // Detect iOS
                 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
                 const isStandalone = window.matchMedia('(display-mode: standalone)').matches;
@@ -537,6 +540,7 @@ m
                     // Prevent Chrome 67 and earlier from automatically showing the prompt
                     e.preventDefault();
                     deferredPrompt = e;
+                    window.deferredPrompt = e; // Make globally accessible
                     
                     // Check if user has dismissed the prompt before
                     const installPromptDismissed = localStorage.getItem('pwa_install_prompt_dismissed');
@@ -547,6 +551,9 @@ m
                         showInstallBanner();
                     }
                     
+                    // Dispatch custom event for footer button
+                    document.dispatchEvent(new CustomEvent('beforeinstallprompt'));
+                    
                     console.log('[PWA] Install prompt available');
                 });
                 
@@ -555,7 +562,11 @@ m
                     console.log('[PWA] App installed successfully');
                     hideInstallBanner();
                     deferredPrompt = null;
+                    window.deferredPrompt = null;
                     localStorage.setItem('pwa_install_prompt_dismissed', 'true');
+                    
+                    // Dispatch custom event for footer button
+                    document.dispatchEvent(new CustomEvent('appinstalled'));
                 });
                 
                 // Show install banner function
@@ -632,6 +643,7 @@ m
                             console.log('[PWA] User dismissed the install prompt');
                         }
                         deferredPrompt = null;
+                        window.deferredPrompt = null;
                     });
                 }
                 
@@ -665,19 +677,10 @@ m
                                 .then(response => response.json())
                                 .then(manifest => {
                                     console.log('[PWA] Manifest loaded:', manifest.name);
-                                    console.log('[PWA] Icons:', manifest.icons.length);
+                                    console.log('[PWA] Icons:', manifest.icons ? manifest.icons.length : 0);
                                     
-                                    // Check if icons are accessible
-                                    manifest.icons.forEach(function(icon, index) {
-                                        const img = new Image();
-                                        img.onload = function() {
-                                            console.log('[PWA] Icon ' + (index + 1) + ' loaded: ' + icon.sizes);
-                                        };
-                                        img.onerror = function() {
-                                            console.warn('[PWA] Icon ' + (index + 1) + ' failed to load: ' + icon.src);
-                                        };
-                                        img.src = icon.src;
-                                    });
+                                    // Icons are now data URIs (SVG), so they don't need to be validated
+                                    // They're embedded directly in the manifest
                                 })
                                 .catch(error => {
                                     console.error('[PWA] Manifest load error:', error);
