@@ -15,18 +15,19 @@ if ($reference === '' || $amountKobo <= 0 || $email === '' || !filter_var($email
     exit;
 }
 
-// Paystack requires a minimum amount in minor units (typically >= 100)
-if ($amountKobo < 100) {
-    http_response_code(400);
-    echo 'Minimum payment amount is 1.00 GHS';
-    exit;
-}
+// Convert to GHS
+$amountGHS = $amountKobo / 100;
 
-// Check minimum top-up configuration (only for user topups, not public bundle purchases)
-$amountGHS = $amountKobo / 100; // Convert to GHS
-
-// Only apply minimum topup validation for user topups, not bundle purchases
+// Apply minimum amount checks ONLY for user topups (not for registration, bundle, dstv, waec, etc.)
 if ($paymentType === 'topup') {
+    // Check minimum amount (1.00 GHS) for topups
+    if ($amountKobo < 100) {
+        http_response_code(400);
+        echo 'Minimum top-up amount is 1.00 GHS';
+        exit;
+    }
+    
+    // Check admin-configured minimum topup amount
     $minimumTopupManager = new MinimumTopupManager($conn);
     $validation = $minimumTopupManager->validateTopupAmount($amountGHS);
     if (!$validation['valid']) {

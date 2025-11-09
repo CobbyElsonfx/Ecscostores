@@ -164,6 +164,77 @@ if ($statusResult['success'] && isset($statusResult['data'])) {
  * @return string|null Redirect URL or null if no order found
  */
 function updateOrderStatus($conn, $reference, $status, $transactionData) {
+    // Check if it's a topup transaction FIRST (in orders_payments)
+    // This should be checked early since topups are common and need fast processing
+    $stmt = $conn->prepare("SELECT id, user_id, total_amount, payment_status FROM orders_payments WHERE payment_reference = ?");
+    $stmt->bind_param("s", $reference);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $payment = $result->fetch_assoc();
+    $stmt->close();
+    
+    if ($result->num_rows > 0 && $payment) {
+        // Record exists - process normally
+        // SECURITY: Check if already processed
+        if ($payment['payment_status'] !== 'completed') {
+            $userId = $payment['user_id'];
+            // Use 'value' field - this is the actual credited amount (amount minus fees)
+            // According to Moolre docs: value = actual amount credited, amount = amount before fees
+            $amount = floatval($transactionData['value'] ?? $transactionData['amount'] ?? $payment['total_amount']);
+            $paymentId = $payment['id'];
+            
+            $conn->begin_transaction();
+            try {
+                // Re-check with FOR UPDATE lock
+                $checkStmt = $conn->prepare("SELECT id, payment_status FROM orders_payments WHERE id = ? FOR UPDATE");
+                $checkStmt->bind_param("i", $paymentId);
+                $checkStmt->execute();
+                $checkResult = $checkStmt->get_result();
+                $checkPayment = $checkResult->fetch_assoc();
+                $checkStmt->close();
+                
+                if ($checkPayment && $checkPayment['payment_status'] !== 'completed') {
+                    // Get balance with lock
+                    $balanceStmt = $conn->prepare("SELECT balance FROM agents WHERE id = ? FOR UPDATE");
+                    $balanceStmt->bind_param("i", $userId);
+                    $balanceStmt->execute();
+                    $balanceResult = $balanceStmt->get_result();
+                    $balanceStmt->close();
+                    
+                    // Update user balance
+                    $updateStmt = $conn->prepare("UPDATE agents SET balance = balance + ? WHERE id = ?");
+                    $updateStmt->bind_param("di", $amount, $userId);
+                    $updateStmt->execute();
+                    $updateStmt->close();
+                    
+                    // Update payment status
+                    $updateStmt = $conn->prepare("UPDATE orders_payments SET payment_status = 'completed', payment_method = 'moolre', payment_reference = ? WHERE id = ? AND payment_status != 'completed'");
+                    $txId = $transactionData['transactionid'] ?? '';
+                    $updateStmt->bind_param("si", $txId, $paymentId);
+                    $updateStmt->execute();
+                    $updateStmt->close();
+                    
+                    // Log balance history
+                    require_once 'app/classes/BalanceHistory.php';
+                    BalanceHistory::log($conn, $userId, $amount, 'topup', null, $txId);
+                    
+                    $conn->commit();
+                    error_log("Moolre callback: Topup processed successfully - Reference: $reference, User: $userId, Amount: $amount");
+                } else {
+                    $conn->rollback();
+                    error_log("Moolre callback: Topup payment $reference already processed");
+                }
+            } catch (Exception $e) {
+                $conn->rollback();
+                error_log("Moolre callback: Error processing topup: " . $e->getMessage());
+            }
+        }
+        
+        $finalAmount = $amount ?? $payment['total_amount'];
+        error_log("Moolre callback: Returning success URL for topup - Reference: $reference, Amount: $finalAmount");
+        return 'user_index.php?topup=success&amount=' . urlencode(number_format($finalAmount, 2));
+    }
+    
     // Try different order tables based on reference prefix or payment type
     
     // Check WAEC orders
@@ -323,13 +394,51 @@ function updateOrderStatus($conn, $reference, $status, $transactionData) {
                 $checkOrder = $checkResult->fetch_assoc();
                 $checkStmt->close();
                 
-                if ($checkOrder && $checkOrder['status'] !== 'paid') {
-                    $updateStmt = $conn->prepare("UPDATE subscription_orders SET status = 'paid', payment_reference = ?, updated_at = NOW() WHERE order_reference = ? AND status != 'paid'");
+                if ($checkOrder && $checkOrder['status'] !== 'paid' && $checkOrder['status'] !== 'completed') {
+                    // Try different status values in order of preference
+                    // subscription_orders ENUM: 'pending','paid','processing','completed','failed','cancelled'
+                    $statusValues = ['paid', 'completed', 'processing'];
+                    $updateSuccess = false;
                     $paymentRef = $transactionData['transactionid'] ?? '';
-                    $updateStmt->bind_param("ss", $paymentRef, $reference);
-                    $updateStmt->execute();
-                    $updateStmt->close();
+                    
+                    foreach ($statusValues as $statusValue) {
+                        $updateStmt = $conn->prepare("UPDATE subscription_orders SET status = ?, payment_reference = ?, updated_at = NOW() WHERE order_reference = ? AND status = 'pending'");
+                        $updateStmt->bind_param("sss", $statusValue, $paymentRef, $reference);
+                        
+                        if ($updateStmt->execute()) {
                     $conn->commit();
+                            error_log("Moolre callback: Subscription order updated successfully with status '$statusValue': $reference");
+                            $updateSuccess = true;
+                            $updateStmt->close();
+                            break;
+                        } else {
+                            $error_msg = $updateStmt->error;
+                            $updateStmt->close();
+                            
+                            // If it's a status column issue, try next value
+                            if (strpos($error_msg, 'status') !== false || strpos($error_msg, 'Data truncated') !== false) {
+                                error_log("Moolre callback: Subscription order status '$statusValue' not allowed for reference $reference, trying next value...");
+                                continue;
+                            } else {
+                                // If it's a different error (not status-related), break and handle
+                                error_log("Moolre callback: Subscription order update failed with non-status error: $error_msg");
+                                break;
+                            }
+                        }
+                    }
+                    
+                    if ($updateSuccess) {
+                        // Send payment confirmation notification to customer
+                        require_once 'app/classes/SubscriptionNotificationManager.php';
+                        $notificationManager = new SubscriptionNotificationManager($conn);
+                        $amount = floatval($transactionData['value'] ?? $transactionData['amount'] ?? 0);
+                        if ($amount > 0) {
+                            $notificationManager->sendPaymentConfirmation($checkOrder['id'], $amount, $reference);
+                        }
+                    } else {
+                        $conn->rollback();
+                        error_log("Moolre callback: Error updating subscription order: All status values failed for reference $reference");
+                    }
                 } else {
                     $conn->rollback();
                 }
@@ -351,8 +460,8 @@ function updateOrderStatus($conn, $reference, $status, $transactionData) {
     
     if ($result->num_rows > 0) {
         $order = $result->fetch_assoc();
-        // SECURITY: Check if already paid
-        if ($order['status'] !== 'paid') {
+        // SECURITY: Check if already paid/completed
+        if ($order['status'] !== 'paid' && $order['status'] !== 'completed') {
             $conn->begin_transaction();
             try {
                 $checkStmt = $conn->prepare("SELECT id, status FROM service_orders WHERE order_reference = ? FOR UPDATE");
@@ -362,13 +471,43 @@ function updateOrderStatus($conn, $reference, $status, $transactionData) {
                 $checkOrder = $checkResult->fetch_assoc();
                 $checkStmt->close();
                 
-                if ($checkOrder && $checkOrder['status'] !== 'paid') {
-                    $updateStmt = $conn->prepare("UPDATE service_orders SET status = 'paid', payment_reference = ?, updated_at = NOW() WHERE order_reference = ? AND status != 'paid'");
+                if ($checkOrder && $checkOrder['status'] !== 'paid' && $checkOrder['status'] !== 'completed') {
+                    // Try different status values in order of preference
+                    // service_orders ENUM: 'pending','processing','completed','failed','cancelled'
+                    $statusValues = ['completed', 'processing'];
+                    $updateSuccess = false;
                     $paymentRef = $transactionData['transactionid'] ?? '';
-                    $updateStmt->bind_param("ss", $paymentRef, $reference);
-                    $updateStmt->execute();
-                    $updateStmt->close();
+                    
+                    foreach ($statusValues as $statusValue) {
+                        $updateStmt = $conn->prepare("UPDATE service_orders SET status = ?, payment_reference = ?, updated_at = NOW() WHERE order_reference = ? AND status = 'pending'");
+                        $updateStmt->bind_param("sss", $statusValue, $paymentRef, $reference);
+                        
+                        if ($updateStmt->execute()) {
                     $conn->commit();
+                            error_log("Moolre callback: Service order updated successfully with status '$statusValue': $reference");
+                            $updateSuccess = true;
+                            $updateStmt->close();
+                            break;
+                } else {
+                            $error_msg = $updateStmt->error;
+                            $updateStmt->close();
+                            
+                            // If it's a status column issue, try next value
+                            if (strpos($error_msg, 'status') !== false || strpos($error_msg, 'Data truncated') !== false) {
+                                error_log("Moolre callback: Service order status '$statusValue' not allowed for reference $reference, trying next value...");
+                                continue;
+                            } else {
+                                // If it's a different error (not status-related), break and handle
+                                error_log("Moolre callback: Service order update failed with non-status error: $error_msg");
+                                break;
+                            }
+                        }
+                    }
+                    
+                    if (!$updateSuccess) {
+                        $conn->rollback();
+                        error_log("Moolre callback: Error updating service order: All status values failed for reference $reference");
+                    }
                 } else {
                     $conn->rollback();
                 }
@@ -459,167 +598,6 @@ function updateOrderStatus($conn, $reference, $status, $transactionData) {
     }
     $stmt->close();
     
-    // Check if it's a topup transaction (in orders_payments)
-    // SECURITY: Check if payment_reference column exists (cache result to avoid repeated queries)
-    static $hasPaymentRefColumn = null;
-    if ($hasPaymentRefColumn === null) {
-    $checkColumn = $conn->query("SHOW COLUMNS FROM orders_payments LIKE 'payment_reference'");
-    $hasPaymentRefColumn = $checkColumn && $checkColumn->num_rows > 0;
-    }
-    
-    // Try payment_reference first if column exists, then fall back to ID if reference is numeric
-    if ($hasPaymentRefColumn) {
-        // Check both payment_reference and id (if reference is numeric)
-        if (is_numeric($reference)) {
-            $stmt = $conn->prepare("SELECT id, user_id, total_amount, payment_status FROM orders_payments WHERE payment_reference = ? OR id = ?");
-            $referenceId = intval($reference);
-            $stmt->bind_param("si", $reference, $referenceId);
-        } else {
-        $stmt = $conn->prepare("SELECT id, user_id, total_amount, payment_status FROM orders_payments WHERE payment_reference = ?");
-        $stmt->bind_param("s", $reference);
-        }
-    } else {
-        // Column doesn't exist, only check by ID (must be numeric)
-        if (!is_numeric($reference)) {
-            return null; // Can't match non-numeric reference without payment_reference column
-        }
-        $stmt = $conn->prepare("SELECT id, user_id, total_amount, payment_status FROM orders_payments WHERE id = ?");
-        $referenceId = intval($reference);
-        $stmt->bind_param("i", $referenceId);
-    }
-    $stmt->execute();
-    $result = $stmt->get_result();
-        $payment = $result->fetch_assoc();
-    $stmt->close();
-        
-    if ($result->num_rows > 0 && $payment) {
-        // Record exists - process normally
-        // SECURITY: Check if already processed
-        if ($payment['payment_status'] !== 'completed') {
-            $userId = $payment['user_id'];
-            // Use 'value' field - this is the actual credited amount (amount minus fees)
-            // According to Moolre docs: value = actual amount credited, amount = amount before fees
-            $amount = floatval($transactionData['value'] ?? $transactionData['amount'] ?? $payment['total_amount']);
-            $paymentId = $payment['id'];
-            
-            $conn->begin_transaction();
-            try {
-                // Re-check with FOR UPDATE lock
-                $checkStmt = $conn->prepare("SELECT id, payment_status FROM orders_payments WHERE id = ? FOR UPDATE");
-                $checkStmt->bind_param("i", $paymentId);
-                $checkStmt->execute();
-                $checkResult = $checkStmt->get_result();
-                $checkPayment = $checkResult->fetch_assoc();
-                $checkStmt->close();
-                
-                if ($checkPayment && $checkPayment['payment_status'] !== 'completed') {
-                    // Get balance with lock
-                    $balanceStmt = $conn->prepare("SELECT balance FROM agents WHERE id = ? FOR UPDATE");
-                    $balanceStmt->bind_param("i", $userId);
-                    $balanceStmt->execute();
-                    $balanceResult = $balanceStmt->get_result();
-                    $balanceStmt->close();
-                    
-                    // Update user balance
-                    $updateStmt = $conn->prepare("UPDATE agents SET balance = balance + ? WHERE id = ?");
-                    $updateStmt->bind_param("di", $amount, $userId);
-                    $updateStmt->execute();
-                    $updateStmt->close();
-                    
-                    // Update payment status
-                    $updateStmt = $conn->prepare("UPDATE orders_payments SET payment_status = 'completed', payment_method = 'moolre', payment_reference = ? WHERE id = ? AND payment_status != 'completed'");
-                    $txId = $transactionData['transactionid'] ?? '';
-                    $updateStmt->bind_param("si", $txId, $paymentId);
-                    $updateStmt->execute();
-                    $updateStmt->close();
-                    
-                    // Log balance history
-                    BalanceHistory::log($conn, $userId, $amount, 'topup', null, $txId);
-                    
-                    $conn->commit();
-                    error_log("Moolre callback: Topup processed successfully - Reference: $reference, User: $userId, Amount: $amount");
-                } else {
-                    $conn->rollback();
-                }
-            } catch (Exception $e) {
-                $conn->rollback();
-                error_log("Moolre callback: Error processing topup: " . $e->getMessage());
-            }
-        }
-        
-        return 'user_index.php?topup=success&amount=' . urlencode(number_format($amount ?? 0, 2));
-    }
-    
-    // No record found - this is likely a topup that needs to be created
-    // Try to find user by email or user_id from callback params
-    $userId = 0;
-    if ($callbackUserId > 0) {
-        $userId = $callbackUserId;
-    } elseif (!empty($callbackEmail)) {
-        // Look up user by email
-        $userStmt = $conn->prepare("SELECT id FROM agents WHERE email = ? LIMIT 1");
-        $userStmt->bind_param("s", $callbackEmail);
-        $userStmt->execute();
-        $userResult = $userStmt->get_result();
-        if ($user = $userResult->fetch_assoc()) {
-            $userId = $user['id'];
-        }
-        $userStmt->close();
-    }
-    
-    // If we found a user, create the payment record and credit account
-    if ($userId > 0) {
-        // Use 'value' field - this is the actual credited amount (amount minus fees)
-        // According to Moolre docs: value = actual amount credited, amount = amount before fees
-        $amount = floatval($transactionData['value'] ?? $transactionData['amount'] ?? 0);
-        
-        if ($amount <= 0) {
-            error_log("Moolre callback: Invalid amount ($amount) for topup reference: $reference");
-            return null;
-        }
-        
-        $conn->begin_transaction();
-        try {
-            // Create payment record first
-            if ($hasPaymentRefColumn) {
-                $insertStmt = $conn->prepare("INSERT INTO orders_payments (user_id, total_amount, payment_method, payment_status, payment_reference, created_at) VALUES (?, ?, 'moolre', 'completed', ?, NOW())");
-                $insertStmt->bind_param("ids", $userId, $amount, $reference);
-            } else {
-                $insertStmt = $conn->prepare("INSERT INTO orders_payments (user_id, total_amount, payment_method, payment_status, created_at) VALUES (?, ?, 'moolre', 'completed', NOW())");
-                $insertStmt->bind_param("id", $userId, $amount);
-            }
-            $insertStmt->execute();
-            $insertStmt->close();
-            
-            // Get balance with lock
-            $balanceStmt = $conn->prepare("SELECT balance FROM agents WHERE id = ? FOR UPDATE");
-            $balanceStmt->bind_param("i", $userId);
-            $balanceStmt->execute();
-            $balanceResult = $balanceStmt->get_result();
-            $balanceStmt->close();
-            
-            // Update user balance
-            $updateStmt = $conn->prepare("UPDATE agents SET balance = balance + ? WHERE id = ?");
-            $updateStmt->bind_param("di", $amount, $userId);
-            $updateStmt->execute();
-            $updateStmt->close();
-            
-            // Log balance history
-            $txId = $transactionData['transactionid'] ?? '';
-            BalanceHistory::log($conn, $userId, $amount, 'topup', null, $txId);
-            
-            $conn->commit();
-            error_log("Moolre callback: Topup created and processed - Reference: $reference, User: $userId, Amount: $amount");
-            
-            return 'user_index.php?topup=success&amount=' . urlencode(number_format($amount, 2));
-        } catch (Exception $e) {
-            $conn->rollback();
-            error_log("Moolre callback: Error creating topup payment: " . $e->getMessage());
-        }
-    } else {
-        error_log("Moolre callback: Could not find user for topup reference: $reference, Email: $callbackEmail, UserID: $callbackUserId");
-    }
-    
     // No matching order found
     return null;
 }
@@ -699,34 +677,8 @@ function processSuccessfulPayment($conn, $data) {
     $stmt->close();
     
     // Check orders_payments (topups)
-    // SECURITY: Check if payment_reference column exists
-    static $hasPaymentRefColumnWebhook = null;
-    if ($hasPaymentRefColumnWebhook === null) {
-        $checkColumn = $conn->query("SHOW COLUMNS FROM orders_payments LIKE 'payment_reference'");
-        $hasPaymentRefColumnWebhook = $checkColumn && $checkColumn->num_rows > 0;
-    }
-    
-    // Build query based on column existence and reference type
-    if ($hasPaymentRefColumnWebhook) {
-        // Column exists - check both payment_reference and id (if reference is numeric)
-        if (is_numeric($externalRef)) {
-            $stmt = $conn->prepare("SELECT id, user_id, payment_status FROM orders_payments WHERE payment_reference = ? OR id = ?");
-            $externalRefId = intval($externalRef);
-            $stmt->bind_param("si", $externalRef, $externalRefId);
-        } else {
-            $stmt = $conn->prepare("SELECT id, user_id, payment_status FROM orders_payments WHERE payment_reference = ?");
-            $stmt->bind_param("s", $externalRef);
-        }
-    } else {
-        // Column doesn't exist - only check by ID (must be numeric)
-        if (!is_numeric($externalRef)) {
-            return; // Can't match non-numeric reference without payment_reference column
-        }
-        $stmt = $conn->prepare("SELECT id, user_id, payment_status FROM orders_payments WHERE id = ?");
-        $externalRefId = intval($externalRef);
-        $stmt->bind_param("i", $externalRefId);
-    }
-    
+    $stmt = $conn->prepare("SELECT id, user_id, payment_status FROM orders_payments WHERE payment_reference = ?");
+    $stmt->bind_param("s", $externalRef);
     $stmt->execute();
     $result = $stmt->get_result();
     
@@ -775,7 +727,7 @@ function processSuccessfulPayment($conn, $data) {
         $updateStmt->close();
         
         // Log balance history
-                BalanceHistory::log($conn, $userId, $amount, 'payment', null, $transactionId);
+                BalanceHistory::log($conn, $userId, $amount, 'topup', null, $transactionId);
         
                 $conn->commit();
         error_log("Moolre Webhook: Updated topup payment $externalRef");
@@ -832,31 +784,17 @@ function processSuccessfulPayment($conn, $data) {
             $conn->begin_transaction();
             try {
                 // Re-check with lock to prevent duplicates
-                if ($hasPaymentRefColumnWebhook) {
-                    $checkStmt = $conn->prepare("SELECT id, payment_status FROM orders_payments WHERE payment_reference = ? FOR UPDATE");
-                    $checkStmt->bind_param("s", $externalRef);
-                } else {
-                    // Can't check by reference without column, skip duplicate check
-                    $checkStmt = null;
-                }
-                
-                $existingPayment = null;
-                if ($checkStmt) {
-                    $checkStmt->execute();
-                    $checkResult = $checkStmt->get_result();
-                    $existingPayment = $checkResult->fetch_assoc();
-                    $checkStmt->close();
-                }
+                $checkStmt = $conn->prepare("SELECT id, payment_status FROM orders_payments WHERE payment_reference = ? FOR UPDATE");
+                $checkStmt->bind_param("s", $externalRef);
+                $checkStmt->execute();
+                $checkResult = $checkStmt->get_result();
+                $existingPayment = $checkResult->fetch_assoc();
+                $checkStmt->close();
                 
                 if (!$existingPayment || $existingPayment['payment_status'] !== 'completed') {
                     // Create payment record
-                    if ($hasPaymentRefColumnWebhook) {
-                        $insertStmt = $conn->prepare("INSERT INTO orders_payments (user_id, total_amount, payment_method, payment_status, payment_reference, created_at) VALUES (?, ?, 'moolre', 'completed', ?, NOW())");
-                        $insertStmt->bind_param("ids", $userId, $amount, $externalRef);
-                    } else {
-                        $insertStmt = $conn->prepare("INSERT INTO orders_payments (user_id, total_amount, payment_method, payment_status, created_at) VALUES (?, ?, 'moolre', 'completed', NOW())");
-                        $insertStmt->bind_param("id", $userId, $amount);
-                    }
+                    $insertStmt = $conn->prepare("INSERT INTO orders_payments (user_id, total_amount, payment_method, payment_status, payment_reference, created_at) VALUES (?, ?, 'moolre', 'completed', ?, NOW())");
+                    $insertStmt->bind_param("ids", $userId, $amount, $externalRef);
                     $insertStmt->execute();
                     $insertStmt->close();
                     
@@ -952,85 +890,91 @@ function getWebhookSecret() {
     <title><?= htmlspecialchars($pageTitle) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body {
+            background-color: #111827;
+            color: #f9fafb;
+        }
+    </style>
 </head>
-<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen flex items-center justify-center p-4">
+<body class="bg-slate-900 min-h-screen flex items-center justify-center p-4">
     <div class="max-w-2xl w-full">
-        <div class="bg-white rounded-2xl shadow-2xl overflow-hidden">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden">
             <!-- Header -->
-            <div class="<?= $isSuccess ? 'bg-gradient-to-r from-green-600 to-green-700' : 'bg-gradient-to-r from-red-600 to-red-700' ?> p-8 text-white text-center">
-                <div class="inline-flex items-center justify-center w-20 h-20 bg-white bg-opacity-20 rounded-full mb-4">
-                    <i class="fas <?= $isSuccess ? 'fa-check-circle' : 'fa-times-circle' ?> text-5xl"></i>
+            <div class="<?= $isSuccess ? 'bg-gradient-to-r from-green-600 to-emerald-600' : 'bg-gradient-to-r from-red-600 to-rose-600' ?> p-6 text-white text-center">
+                <div class="inline-flex items-center justify-center w-16 h-16 bg-white bg-opacity-20 rounded-full mb-3">
+                    <i class="fas <?= $isSuccess ? 'fa-check-circle' : 'fa-times-circle' ?> text-4xl"></i>
                 </div>
-                <h1 class="text-3xl font-bold mb-2"><?= htmlspecialchars($pageTitle) ?></h1>
-                <p class="text-lg opacity-90"><?= htmlspecialchars($message) ?></p>
+                <h1 class="text-2xl font-bold mb-1"><?= htmlspecialchars($pageTitle) ?></h1>
+                <p class="text-sm opacity-90"><?= htmlspecialchars($message) ?></p>
             </div>
 
             <!-- Transaction Details -->
             <?php if ($isSuccess && !empty($transactionDetails)): ?>
-            <div class="p-8">
-                <h2 class="text-xl font-semibold text-gray-800 mb-4 flex items-center">
-                    <i class="fas fa-receipt text-green-600 mr-2"></i>
+            <div class="p-6">
+                <h2 class="text-lg font-semibold text-white mb-3 flex items-center">
+                    <i class="fas fa-receipt text-green-400 mr-2 text-sm"></i>
                     Transaction Details
                 </h2>
                 
-                <div class="bg-gray-50 rounded-xl p-6 space-y-4">
+                <div class="bg-slate-700/50 border border-slate-600 rounded-lg p-4 space-y-3">
                     <?php if (isset($transactionDetails['transactionid'])): ?>
-                    <div class="flex justify-between items-center border-b border-gray-200 pb-3">
-                        <span class="text-gray-600 font-medium">Transaction ID</span>
-                        <span class="font-mono font-semibold text-gray-800"><?= htmlspecialchars($transactionDetails['transactionid']) ?></span>
+                    <div class="flex justify-between items-center border-b border-slate-600 pb-2">
+                        <span class="text-slate-300 text-sm font-medium">Transaction ID</span>
+                        <span class="font-mono font-semibold text-white text-sm"><?= htmlspecialchars($transactionDetails['transactionid']) ?></span>
                     </div>
                     <?php endif; ?>
                     
                     <?php if (isset($transactionDetails['externalref'])): ?>
-                    <div class="flex justify-between items-center border-b border-gray-200 pb-3">
-                        <span class="text-gray-600 font-medium">Reference</span>
-                        <span class="font-mono font-semibold text-gray-800"><?= htmlspecialchars($transactionDetails['externalref']) ?></span>
+                    <div class="flex justify-between items-center border-b border-slate-600 pb-2">
+                        <span class="text-slate-300 text-sm font-medium">Reference</span>
+                        <span class="font-mono font-semibold text-white text-sm"><?= htmlspecialchars($transactionDetails['externalref']) ?></span>
                     </div>
                     <?php endif; ?>
                     
                     <?php if (isset($transactionDetails['amount'])): ?>
-                    <div class="flex justify-between items-center border-b border-gray-200 pb-3">
-                        <span class="text-gray-600 font-medium">Amount</span>
-                        <span class="text-2xl font-bold text-green-600">GHS <?= number_format(floatval($transactionDetails['amount']), 2) ?></span>
+                    <div class="flex justify-between items-center border-b border-slate-600 pb-2">
+                        <span class="text-slate-300 text-sm font-medium">Amount</span>
+                        <span class="text-xl font-bold text-green-400">GHS <?= number_format(floatval($transactionDetails['amount']), 2) ?></span>
                     </div>
                     <?php endif; ?>
                     
                     <?php if (isset($transactionDetails['payee'])): ?>
-                    <div class="flex justify-between items-center border-b border-gray-200 pb-3">
-                        <span class="text-gray-600 font-medium">Phone Number</span>
-                        <span class="font-semibold text-gray-800"><?= htmlspecialchars($transactionDetails['payee']) ?></span>
+                    <div class="flex justify-between items-center border-b border-slate-600 pb-2">
+                        <span class="text-slate-300 text-sm font-medium">Phone Number</span>
+                        <span class="font-semibold text-white text-sm"><?= htmlspecialchars($transactionDetails['payee']) ?></span>
                     </div>
                     <?php endif; ?>
                     
                     <?php if (isset($transactionDetails['ts'])): ?>
                     <div class="flex justify-between items-center">
-                        <span class="text-gray-600 font-medium">Date & Time</span>
-                        <span class="font-semibold text-gray-800"><?= htmlspecialchars($transactionDetails['ts']) ?></span>
+                        <span class="text-slate-300 text-sm font-medium">Date & Time</span>
+                        <span class="font-semibold text-white text-sm"><?= htmlspecialchars($transactionDetails['ts']) ?></span>
                     </div>
                     <?php endif; ?>
                 </div>
 
                 <!-- Success Actions -->
-                <div class="mt-8 space-y-3">
+                <div class="mt-4 space-y-2">
                     <a href="user_index.php" 
-                       class="block w-full bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white text-center font-semibold py-4 px-6 rounded-xl transition-all duration-200 shadow-lg hover:shadow-xl">
+                       class="block w-full bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white text-center font-semibold py-3 px-4 rounded-lg transition-all duration-200 shadow-lg hover:shadow-xl text-sm">
                         <i class="fas fa-home mr-2"></i>Go to Dashboard
                     </a>
                     <a href="order-status.php?ref=<?= urlencode($reference) ?>" 
-                       class="block w-full bg-blue-100 hover:bg-blue-200 text-blue-700 text-center font-semibold py-3 px-6 rounded-xl transition-all duration-200">
+                       class="block w-full bg-slate-700 hover:bg-slate-600 text-white text-center font-semibold py-2 px-4 rounded-lg transition-all duration-200 border border-slate-600 text-sm">
                         <i class="fas fa-search mr-2"></i>Track Order
                     </a>
                 </div>
             </div>
             <?php else: ?>
             <!-- Failed/Pending Actions -->
-            <div class="p-8">
-                <div class="bg-gray-50 rounded-xl p-6 mb-6">
+            <div class="p-6">
+                <div class="bg-slate-700/50 border border-slate-600 rounded-lg p-4 mb-4">
                     <div class="flex items-start">
-                        <i class="fas fa-info-circle text-blue-600 text-xl mr-3 mt-1"></i>
+                        <i class="fas fa-info-circle text-blue-400 text-base mr-2 mt-0.5"></i>
                         <div class="flex-1">
-                            <h3 class="font-semibold text-gray-800 mb-2">What should I do?</h3>
-                            <ul class="text-sm text-gray-600 space-y-2">
+                            <h3 class="font-semibold text-white mb-1.5 text-sm">What should I do?</h3>
+                            <ul class="text-xs text-slate-300 space-y-1">
                                 <li>• Check your phone for any payment prompts</li>
                                 <li>• Ensure you have sufficient balance</li>
                                 <li>• Try again or use a different payment method</li>
@@ -1040,13 +984,13 @@ function getWebhookSecret() {
                     </div>
                 </div>
 
-                <div class="space-y-3">
+                <div class="space-y-2">
                     <button onclick="window.history.back()" 
-                            class="w-full bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold py-4 px-6 rounded-xl transition-all duration-200 shadow-lg hover:shadow-xl">
+                            class="w-full bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white font-semibold py-3 px-4 rounded-lg transition-all duration-200 shadow-lg hover:shadow-xl text-sm">
                         <i class="fas fa-redo mr-2"></i>Try Again
                     </button>
                     <a href="user_index.php" 
-                       class="block w-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-center font-semibold py-3 px-6 rounded-xl transition-all duration-200">
+                       class="block w-full bg-slate-700 hover:bg-slate-600 text-white text-center font-semibold py-2 px-4 rounded-lg transition-all duration-200 border border-slate-600 text-sm">
                         <i class="fas fa-home mr-2"></i>Go to Dashboard
                     </a>
                 </div>
@@ -1054,9 +998,9 @@ function getWebhookSecret() {
             <?php endif; ?>
 
             <!-- Reference -->
-            <div class="bg-gray-100 px-8 py-4 text-center text-sm text-gray-600">
-                <p>Reference: <span class="font-mono font-semibold"><?= htmlspecialchars($reference) ?></span></p>
-                <p class="mt-1">Save this reference for future inquiries</p>
+            <div class="bg-slate-800 border-t border-slate-700 px-6 py-3 text-center text-xs text-slate-400">
+                <p>Reference: <span class="font-mono font-semibold text-slate-300"><?= htmlspecialchars($reference) ?></span></p>
+                <p class="mt-0.5">Save this reference for future inquiries</p>
             </div>
         </div>
     </div>

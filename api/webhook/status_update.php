@@ -182,7 +182,7 @@ try {
     $table_name = null;
     
     // First, search in orders table
-    $stmt = $conn->prepare("SELECT id, status, user_id FROM orders WHERE external_transaction_id = ?");
+    $stmt = $conn->prepare("SELECT id, status, user_id, network_type FROM orders WHERE external_transaction_id = ?");
     $stmt->bind_param("s", $external_transaction_id);
     $stmt->execute();
     $result = $stmt->get_result();
@@ -192,6 +192,7 @@ try {
         $order_id = $order['id'];
         $old_status = $order['status'];
         $user_id = $order['user_id'];
+        $network_type = $order['network_type'] ?? '';
         $table_name = 'orders';
         $order_found = true;
     }
@@ -199,7 +200,7 @@ try {
     
     // If not found in orders table, search in agent_orders table
     if (!$order_found) {
-        $stmt = $conn->prepare("SELECT id, status, agent_id FROM agent_orders WHERE external_transaction_id = ?");
+        $stmt = $conn->prepare("SELECT id, status, agent_id, network_type FROM agent_orders WHERE external_transaction_id = ?");
         $stmt->bind_param("s", $external_transaction_id);
         $stmt->execute();
         $result = $stmt->get_result();
@@ -209,6 +210,7 @@ try {
             $order_id = $order['id'];
             $old_status = $order['status'];
             $user_id = $order['agent_id']; // agent_id is the user_id for agent orders
+            $network_type = $order['network_type'] ?? '';
             $table_name = 'agent_orders';
             $order_found = true;
         }
@@ -495,6 +497,28 @@ try {
             $conn->rollback();
             http_response_code(500);
             echo json_encode(['success' => false, 'message' => 'Failed to create order: ' . $error_message]);
+            exit;
+        }
+    }
+    
+    // For airtel_tigo orders, keep status as 'delivered' unless it's a failure
+    if (isset($network_type) && $network_type === 'airtel_tigo') {
+        if ($old_status === 'delivered' && !in_array($internal_status, ['failed', 'cancelled'])) {
+            // Keep airtel_tigo orders as delivered unless they failed
+            logWebhookDetails("AIRTEL_TIGO ORDER - KEEPING STATUS AS DELIVERED", [
+                'order_id' => $order_id,
+                'webhook_status' => $internal_status,
+                'kept_status' => 'delivered'
+            ]);
+            
+            // Log webhook attempt
+            $log_stmt = $conn->prepare("INSERT INTO webhook_logs (order_id, external_transaction_id, webhook_type, payload, response_status, processed) VALUES (?, ?, ?, ?, ?, 1)");
+            $log_stmt->bind_param("issss", $order_id, $external_transaction_id, $webhook_type, $raw_input, $old_status);
+            $log_stmt->execute();
+            $log_stmt->close();
+            
+            $conn->commit();
+            echo json_encode(['success' => true, 'message' => 'Airtel Tigo order kept as delivered']);
             exit;
         }
     }

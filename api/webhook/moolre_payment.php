@@ -151,8 +151,10 @@ function processSuccessfulPayment($conn, $data) {
             
             $conn->commit();
             
-            // Send notification (outside transaction)
-            sendPaymentNotification($conn, $order['customer_email'], 'subscription', $amount, $transactionId);
+            // Send payment confirmation notification to customer
+            require_once '../../app/classes/SubscriptionNotificationManager.php';
+            $notificationManager = new SubscriptionNotificationManager($conn);
+            $notificationManager->sendPaymentConfirmation($order['id'], $amount, $externalRef);
             
             error_log("Moolre Webhook: Updated subscription order $externalRef");
         } catch (Exception $e) {
@@ -174,9 +176,9 @@ function processSuccessfulPayment($conn, $data) {
     if ($result->num_rows > 0) {
         $order = $result->fetch_assoc();
         
-        // SECURITY: Check if already paid to prevent duplicates
-        if ($order['status'] === 'paid') {
-            error_log("Moolre Webhook: Service order $externalRef already paid - preventing duplicate");
+        // SECURITY: Check if already paid/completed to prevent duplicates
+        if ($order['status'] === 'paid' || $order['status'] === 'completed') {
+            error_log("Moolre Webhook: Service order $externalRef already paid/completed - preventing duplicate");
             $stmt->close();
             return;
         }
@@ -192,19 +194,46 @@ function processSuccessfulPayment($conn, $data) {
             $checkOrder = $checkResult->fetch_assoc();
             $checkStmt->close();
             
-            if ($checkOrder && $checkOrder['status'] === 'paid') {
+            if ($checkOrder && ($checkOrder['status'] === 'paid' || $checkOrder['status'] === 'completed')) {
                 $conn->rollback();
-                error_log("Moolre Webhook: Service order $externalRef already paid (race condition) - preventing duplicate");
+                error_log("Moolre Webhook: Service order $externalRef already paid/completed (race condition) - preventing duplicate");
                 $stmt->close();
                 return;
             }
             
-            $updateStmt = $conn->prepare("UPDATE service_orders SET status = 'paid', payment_reference = ?, updated_at = NOW() WHERE order_reference = ? AND status != 'paid'");
+            // Try 'paid' first, if it fails due to column constraint, try 'completed'
+            $updateStmt = $conn->prepare("UPDATE service_orders SET status = 'paid', payment_reference = ?, updated_at = NOW() WHERE order_reference = ? AND status != 'paid' AND status != 'completed'");
             $updateStmt->bind_param("ss", $transactionId, $externalRef);
-            $updateStmt->execute();
-            $updateStmt->close();
             
-            $conn->commit();
+            if ($updateStmt->execute()) {
+                $conn->commit();
+                error_log("Moolre Webhook: Service order updated successfully: $externalRef");
+            } else {
+                $error_msg = $updateStmt->error;
+                $updateStmt->close();
+                
+                // If 'paid' status is not allowed, try 'completed' instead
+                if (strpos($error_msg, 'status') !== false || strpos($error_msg, 'Data truncated') !== false) {
+                    error_log("Moolre Webhook: Service order status 'paid' not allowed, trying 'completed' instead: $externalRef");
+                    $updateStmt = $conn->prepare("UPDATE service_orders SET status = 'completed', payment_reference = ?, updated_at = NOW() WHERE order_reference = ? AND status = 'pending'");
+                    $updateStmt->bind_param("ss", $transactionId, $externalRef);
+                    
+                    if ($updateStmt->execute()) {
+                        $conn->commit();
+                        error_log("Moolre Webhook: Service order updated successfully with 'completed' status: $externalRef");
+                    } else {
+                        $conn->rollback();
+                        error_log("Moolre Webhook: Error updating service order (tried 'completed'): " . $updateStmt->error);
+                        throw new Exception("Failed to update service order status");
+                    }
+                    $updateStmt->close();
+                } else {
+                    $conn->rollback();
+                    error_log("Moolre Webhook: Error updating service order: " . $error_msg);
+                    throw new Exception("Failed to update service order: " . $error_msg);
+                }
+            }
+            $updateStmt->close();
             
             // Send notification (outside transaction)
             sendPaymentNotification($conn, $order['customer_email'], 'service', $amount, $transactionId);

@@ -277,7 +277,7 @@ if (!$ok) {
 }
 
 // Insert orders with network type detection
-$insertStmt = $conn->prepare("INSERT INTO agent_orders (agent_id, package_size, amount, beneficiary_number, network_type, order_source, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')");
+$insertStmt = $conn->prepare("INSERT INTO agent_orders (agent_id, package_size, amount, beneficiary_number, network_type, order_source, status) VALUES (?, ?, ?, ?, ?, ?, ?)");
 if (!$insertStmt) {
     $conn->rollback();
     respond(['status' => 'error', 'message' => 'DB prepare failed (agent_orders insert)'], 500);
@@ -292,8 +292,11 @@ foreach ($validOrders as $v) {
     $bn = $v['beneficiary'];
     $networkType = $v['network_type'];
     
+    // Set status: 'delivered' for airtel_tigo, 'pending' for others
+    $orderStatus = ($networkType === 'airtel_tigo') ? 'delivered' : 'pending';
+    
     $orderSource = 'api';
-    $insertStmt->bind_param("isssss", $agentId, $pkg, $amt, $bn, $networkType, $orderSource);
+    $insertStmt->bind_param("issssss", $agentId, $pkg, $amt, $bn, $networkType, $orderSource, $orderStatus);
     if (!$insertStmt->execute()) {
         $insertStmt->close();
         $conn->rollback();
@@ -332,18 +335,22 @@ foreach ($validOrders as $v) {
             $updateStmt->execute();
             $updateStmt->close();
             
-            // Log API submission (status remains pending)
-            $history_stmt = $conn->prepare("INSERT INTO order_status_history (order_id, old_status, new_status, change_reason, changed_by, external_data) VALUES (?, 'pending', 'pending', 'Order submitted to external API successfully', 'system', ?)");
-            $history_stmt->bind_param("is", $orderId, $api_response_data);
+            // Determine status based on network type (airtel_tigo is delivered, others are pending)
+            $currentStatus = ($networkType === 'airtel_tigo') ? 'delivered' : 'pending';
+            $statusMessage = ($networkType === 'airtel_tigo') ? 'Order delivered successfully' : 'Order submitted to external API successfully, awaiting delivery confirmation';
+            
+            // Log API submission (status remains as set)
+            $history_stmt = $conn->prepare("INSERT INTO order_status_history (order_id, old_status, new_status, change_reason, changed_by, external_data) VALUES (?, ?, ?, 'Order submitted to external API successfully', 'system', ?)");
+            $history_stmt->bind_param("isss", $orderId, $currentStatus, $currentStatus, $api_response_data);
             $history_stmt->execute();
             $history_stmt->close();
             
             $apiResults[] = [
                 'order_id' => $orderId,
                 'beneficiary' => $bn,
-                'status' => 'pending',
+                'status' => $currentStatus,
                 'transaction_reference' => $dataWebsiteTransactionId,
-                'message' => 'Order submitted to external API successfully, awaiting delivery confirmation'
+                'message' => $statusMessage
             ];
         } else {
             // Update order status to failed

@@ -285,12 +285,10 @@ $stats_stmt->close();
                                             class="px-3 py-1 bg-blue-500/20 text-blue-400 hover:bg-blue-500/30 rounded-lg font-medium transition-colors text-sm">
                                         <i class="fas fa-eye mr-1"></i>View
                                     </button>
-                                    <?php if ($order['status'] === 'paid' || $order['status'] === 'processing'): ?>
-                                        <button onclick="processOrder(<?= $order['id'] ?>)" 
-                                                class="px-3 py-1 bg-green-500/20 text-green-400 hover:bg-green-500/30 rounded-lg font-medium transition-colors text-sm">
-                                            <i class="fas fa-cog mr-1"></i>Process
-                                        </button>
-                                    <?php endif; ?>
+                                    <button onclick="processOrder(<?= $order['id'] ?>)" 
+                                            class="px-3 py-1 bg-green-500/20 text-green-400 hover:bg-green-500/30 rounded-lg font-medium transition-colors text-sm">
+                                        <i class="fas fa-cog mr-1"></i>Process
+                                    </button>
                                 </div>
                             </td>
                         </tr>
@@ -366,10 +364,31 @@ $stats_stmt->close();
                 <input type="hidden" id="processOrderId" name="order_id">
                 
                 <div>
-                    <label class="block text-white font-medium mb-2">WAEC Pins</label>
-                    <textarea name="pins_delivered" id="pinsDelivered" rows="4" 
-                              class="w-full bg-white/10 border border-white/20 rounded-lg p-3 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500"
-                              placeholder="Enter WAEC pins (one per line)"></textarea>
+                    <label class="block text-white font-medium mb-2">WAEC Pins (Serial Number | PIN)</label>
+                    <div class="flex items-center gap-2">
+                        <textarea name="pins_delivered" id="pinsDelivered" rows="6" 
+                                  class="flex-1 w-full bg-white/10 border border-white/20 rounded-lg p-3 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500 font-mono text-sm"
+                                  placeholder="Enter pins with serial number and 12-digit PIN (one per line):&#10;&#10;Format Options:&#10;SERIAL123|123456789012&#10;SERIAL456 123456789013&#10;123456789014&#10;&#10;Example:&#10;ABC123|123456789012&#10;XYZ789|987654321098"
+                                  required></textarea>
+                        <button type="button" onclick="copyTextareaContent('pinsDelivered')" class="px-3 py-2 bg-blue-500/20 text-blue-400 hover:bg-blue-500/30 rounded-lg transition-colors" title="Copy pins">
+                            <i class="fas fa-copy"></i>
+                        </button>
+                    </div>
+                    <div class="bg-blue-500/10 border border-blue-500/30 rounded-lg p-3 mt-2">
+                        <p class="text-blue-200 text-sm font-semibold mb-2">
+                            <i class="fas fa-info-circle mr-1"></i>How to Enter Pins:
+                        </p>
+                        <ul class="text-blue-200 text-xs space-y-1 ml-4 list-disc">
+                            <li><strong>With Serial Number:</strong> Enter as <code class="bg-blue-900/50 px-1 rounded">SERIAL|PIN</code> or <code class="bg-blue-900/50 px-1 rounded">SERIAL PIN</code> (separated by pipe | or space)</li>
+                            <li><strong>PIN Only:</strong> Just enter the 12-digit PIN</li>
+                            <li><strong>One pin per line</strong> - each pin on its own line</li>
+                            <li><strong>PIN must be exactly 12 digits</strong></li>
+                        </ul>
+                        <p class="text-blue-200 text-xs mt-2 font-semibold">Example:</p>
+                        <pre class="text-blue-200 text-xs mt-1 bg-blue-900/30 p-2 rounded font-mono">ABC123|123456789012
+XYZ789|987654321098
+123456789014</pre>
+                    </div>
                 </div>
                 
                 <div>
@@ -428,6 +447,115 @@ function processOrder(orderId) {
 // Close process order modal
 function closeProcessOrderModal() {
     document.getElementById('processOrderModal').classList.add('hidden');
+}
+
+function copyTextareaContent(textareaId) {
+    const textarea = document.getElementById(textareaId);
+    if (textarea) {
+        const text = textarea.value.trim();
+        if (!text) {
+            showCopyNotification('No content to copy', 'error');
+            return;
+        }
+        
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(() => {
+                showCopyNotification('Pins copied to clipboard!');
+            }).catch(err => {
+                console.error('Failed to copy:', err);
+                showCopyNotification('Failed to copy', 'error');
+            });
+        } else {
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showCopyNotification('Pins copied to clipboard!');
+            } catch (err) {
+                console.error('Failed to copy:', err);
+                showCopyNotification('Failed to copy', 'error');
+            }
+        }
+    }
+}
+
+function copyText(text, elementId) {
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => {
+            showCopyNotification('Copied to clipboard!');
+            if (elementId) {
+                const element = document.getElementById(elementId);
+                if (element) {
+                    const originalColor = element.style.color;
+                    element.style.color = '#10b981';
+                    setTimeout(() => {
+                        element.style.color = originalColor;
+                    }, 500);
+                }
+            }
+        }).catch(err => {
+            console.error('Failed to copy:', err);
+            showCopyNotification('Failed to copy', 'error');
+        });
+    } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        textarea.style.left = '-9999px';
+        document.body.appendChild(textarea);
+        textarea.select();
+        
+        try {
+            document.execCommand('copy');
+            showCopyNotification('Copied to clipboard!');
+            if (elementId) {
+                const element = document.getElementById(elementId);
+                if (element) {
+                    const originalColor = element.style.color;
+                    element.style.color = '#10b981';
+                    setTimeout(() => {
+                        element.style.color = originalColor;
+                    }, 500);
+                }
+            }
+        } catch (err) {
+            console.error('Failed to copy:', err);
+            showCopyNotification('Failed to copy', 'error');
+        } finally {
+            document.body.removeChild(textarea);
+        }
+    }
+}
+
+function showCopyNotification(message, type = 'success') {
+    const existing = document.getElementById('copy-notification');
+    if (existing) {
+        existing.remove();
+    }
+    
+    const notification = document.createElement('div');
+    notification.id = 'copy-notification';
+    notification.className = `fixed top-4 right-4 px-6 py-3 rounded-lg shadow-lg z-50 transition-all duration-300 ${
+        type === 'success' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'
+    }`;
+    notification.innerHTML = `
+        <div class="flex items-center space-x-2">
+            <i class="fas ${type === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle'}"></i>
+            <span>${message}</span>
+        </div>
+    `;
+    
+    document.body.appendChild(notification);
+    
+    setTimeout(() => {
+        notification.style.opacity = '0';
+        notification.style.transform = 'translateY(-20px)';
+        setTimeout(() => {
+            if (notification.parentNode) {
+                notification.parentNode.removeChild(notification);
+            }
+        }, 300);
+    }, 3000);
 }
 
 // Handle process order form submission

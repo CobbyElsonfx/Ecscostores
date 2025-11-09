@@ -93,10 +93,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                             $registration_fee = floatval($fee_data['fee_amount']);
                             $fees_enabled = (intval($fee_data['is_active']) == 1 && $registration_fee > 0);
                         }
-                        
-                        // Hash the password
-                        $password_hash = password_hash($password, PASSWORD_BCRYPT);
-                        
+                    
+                    // Hash the password
+                    $password_hash = password_hash($password, PASSWORD_BCRYPT);
+                    
                         // If registration fee is required, create pending registration order
                         if ($fees_enabled && $registration_fee > 0) {
                             // Generate order reference
@@ -109,10 +109,29 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                             if ($reg_stmt->execute()) {
                                 $reg_stmt->close();
                                 
-                                // Redirect to payment
-                                $amount_in_kobo = intval($registration_fee * 100);
-                                header("Location: payment_redirect.php?ref=" . urlencode($order_reference) . "&amount=" . $amount_in_kobo . "&email=" . urlencode($email) . "&type=registration");
-                                exit;
+                                // Calculate amount in kobo (pesewas) - ensure it's at least 1
+                                $amount_in_kobo = intval(round($registration_fee * 100));
+                                
+                                // Validate amount before redirect
+                                if ($amount_in_kobo <= 0) {
+                                    $error_message = 'Invalid registration fee amount. Please contact support.';
+                                    error_log("Registration error: Invalid fee amount - Fee: $registration_fee, Kobo: $amount_in_kobo");
+                                } elseif (empty($order_reference)) {
+                                    $error_message = 'Failed to generate order reference. Please try again.';
+                                    error_log("Registration error: Empty order reference");
+                                } else {
+                                    // Double-check values before redirect
+                                    if (empty($order_reference) || $amount_in_kobo <= 0 || empty($email)) {
+                                        $error_message = 'Payment initialization failed. Please try again.';
+                                        error_log("Registration redirect validation failed - OrderRef: '$order_reference', Amount: $amount_in_kobo, Email: '$email'");
+                                    } else {
+                                        // Redirect to unified payment router (will route to Paystack or Moolre based on config)
+                                        // Using JavaScript redirect for consistency with other services (DSTV, WAEC, etc.)
+                                        error_log("Registration payment redirect: OrderRef=$order_reference, Amount=$amount_in_kobo, Email=$email");
+                                        echo "<script>window.location.href='payment_redirect.php?ref=" . rawurlencode($order_reference) . "&amount=" . intval($amount_in_kobo) . "&email=" . rawurlencode($email) . "&type=registration';</script>";
+                                        exit;
+                                    }
+                                }
                             } else {
                                 $error_message = 'Failed to create registration order. Please try again.';
                                 error_log("Registration order creation error: " . $reg_stmt->error);
@@ -120,44 +139,44 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                             }
                         } else {
                             // Free registration - create account directly
-                            $initial_balance = 0.00;
+                    $initial_balance = 0.00;
+                    
+                    // Insert new agent
+                    $stmt = $conn->prepare("INSERT INTO agents (username, email, password_hash, balance, role, created_at) VALUES (?, ?, ?, ?, ?, NOW())");
+                    $stmt->bind_param("sssds", $username, $email, $password_hash, $initial_balance, $role);
+                    
+                    if ($stmt->execute()) {
+                        $success_message = 'Account created successfully! You can now login with your credentials.';
+                        // Clear form data
+                        $username = $email = $password = $confirm_password = '';
+                        $role = 'agent';
+                    } else {
+                        // Get detailed error information
+                        $error_code = $stmt->errno;
+                        $error_text = $stmt->error;
+                        error_log("Registration database error - Code: $error_code, Message: $error_text, Role attempted: $role");
+                        
+                        // Check if it's an enum validation error
+                        if ($error_code == 1265 || $error_code == 1366) {
+                            // Query database to get valid enum values
+                            $enum_query = "SHOW COLUMNS FROM agents WHERE Field = 'role'";
+                            $enum_result = mysqli_query($conn, $enum_query);
+                            $valid_roles = ['agent', 'customer', 'super_agent'];
                             
-                            // Insert new agent
-                            $stmt = $conn->prepare("INSERT INTO agents (username, email, password_hash, balance, role, created_at) VALUES (?, ?, ?, ?, ?, NOW())");
-                            $stmt->bind_param("sssds", $username, $email, $password_hash, $initial_balance, $role);
-                            
-                            if ($stmt->execute()) {
-                                $success_message = 'Account created successfully! You can now login with your credentials.';
-                                // Clear form data
-                                $username = $email = $password = $confirm_password = '';
-                                $role = 'agent';
-                            } else {
-                                // Get detailed error information
-                                $error_code = $stmt->errno;
-                                $error_text = $stmt->error;
-                                error_log("Registration database error - Code: $error_code, Message: $error_text, Role attempted: $role");
-                                
-                                // Check if it's an enum validation error
-                                if ($error_code == 1265 || $error_code == 1366) {
-                                    // Query database to get valid enum values
-                                    $enum_query = "SHOW COLUMNS FROM agents WHERE Field = 'role'";
-                                    $enum_result = mysqli_query($conn, $enum_query);
-                                    $valid_roles = ['agent', 'customer', 'super_agent'];
-                                    
-                                    if ($enum_result && $enum_row = mysqli_fetch_assoc($enum_result)) {
-                                        $type = $enum_row['Type'];
-                                        if (preg_match("/enum\('(.+)'\)/", $type, $matches)) {
-                                            $valid_roles = explode("','", $matches[1]);
-                                        }
-                                    }
-                                    
-                                    $error_message = "Invalid role selected. The role '$role' is not allowed. Valid roles are: " . implode(', ', $valid_roles);
-                                } else {
-                                    $error_message = 'Database error occurred. Please try again. Error: ' . htmlspecialchars($error_text);
+                            if ($enum_result && $enum_row = mysqli_fetch_assoc($enum_result)) {
+                                $type = $enum_row['Type'];
+                                if (preg_match("/enum\('(.+)'\)/", $type, $matches)) {
+                                    $valid_roles = explode("','", $matches[1]);
                                 }
                             }
                             
-                            $stmt->close();
+                            $error_message = "Invalid role selected. The role '$role' is not allowed. Valid roles are: " . implode(', ', $valid_roles);
+                        } else {
+                            $error_message = 'Database error occurred. Please try again. Error: ' . htmlspecialchars($error_text);
+                        }
+                    }
+                    
+                    $stmt->close();
                         }
                     }
                 }
@@ -480,8 +499,8 @@ require_once 'header.php';
                             }
                         });
                 } else {
-                    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Creating Account...';
-                    submitBtn.disabled = true;
+                submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Creating Account...';
+                submitBtn.disabled = true;
                 }
             });
         });

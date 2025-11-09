@@ -2,9 +2,30 @@
 // DSTV Orders History Page for Admin
 // Note: Header is included by admin/index.php, so we don't include it here
 
-// Handle form submissions
+// Update smartcard number
 $success_message = '';
 $error_message = '';
+
+if ($_POST && isset($_POST['action']) && $_POST['action'] === 'update_smartcard') {
+    $order_id = intval($_POST['order_id']);
+    $smartcard_number = trim($_POST['smartcard_number']);
+    
+    if (empty($smartcard_number)) {
+        $error_message = "Smartcard number cannot be empty.";
+    } else {
+        $update_stmt = $conn->prepare("UPDATE dstv_orders SET smartcard_number = ? WHERE id = ?");
+        $update_stmt->bind_param("si", $smartcard_number, $order_id);
+        
+        if ($update_stmt->execute()) {
+            $success_message = "Smartcard number updated successfully!";
+        } else {
+            $error_message = "Failed to update smartcard number: " . $update_stmt->error;
+        }
+        $update_stmt->close();
+    }
+}
+
+// Handle form submissions
 
 // Get filter parameters
 $status_filter = $_GET['status'] ?? 'all';
@@ -106,9 +127,13 @@ $stats_stmt->execute();
 $stats = $stats_stmt->get_result()->fetch_assoc();
 $stats_stmt->close();
 
-// Get available packages for filter
+// Get available packages for filter - store in array to avoid exhausting result set
 $packages_query = "SELECT DISTINCT dstv_package FROM dstv_orders ORDER BY dstv_package";
 $packages_result = mysqli_query($conn, $packages_query);
+$packages_array = [];
+while ($pkg = mysqli_fetch_assoc($packages_result)) {
+    $packages_array[] = $pkg;
+}
 ?>
 
 <div class="max-w-7xl mx-auto p-6">
@@ -117,6 +142,27 @@ $packages_result = mysqli_query($conn, $packages_query);
         <h1 class="text-3xl font-bold text-white mb-2">DSTV Orders History</h1>
         <p class="text-gray-400">View and manage all DSTV subscription orders</p>
     </div>
+
+    <!-- Messages -->
+    <?php if (!empty($success_message)): ?>
+        <div class="bg-green-500/10 border border-green-500/30 text-green-300 px-4 py-3 rounded-xl mb-6 flex items-center">
+            <i class="fas fa-check-circle mr-3"></i>
+            <span><?= htmlspecialchars($success_message) ?></span>
+            <button onclick="this.parentElement.remove()" class="ml-auto text-green-400 hover:text-green-300">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+    <?php endif; ?>
+
+    <?php if (!empty($error_message)): ?>
+        <div class="bg-red-500/10 border border-red-500/30 text-red-300 px-4 py-3 rounded-xl mb-6 flex items-center">
+            <i class="fas fa-exclamation-circle mr-3"></i>
+            <span><?= htmlspecialchars($error_message) ?></span>
+            <button onclick="this.parentElement.remove()" class="ml-auto text-red-400 hover:text-red-300">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+    <?php endif; ?>
 
     <!-- Statistics Cards -->
     <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
@@ -190,11 +236,11 @@ $packages_result = mysqli_query($conn, $packages_query);
                 <label class="block text-white font-medium mb-2">Package</label>
                 <select name="package" class="w-full bg-white/10 border border-white/20 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-red-500">
                     <option value="all" <?= $package_filter === 'all' ? 'selected' : '' ?>>All Packages</option>
-                    <?php while ($package = mysqli_fetch_assoc($packages_result)): ?>
+                    <?php foreach ($packages_array as $package): ?>
                         <option value="<?= htmlspecialchars($package['dstv_package']) ?>" <?= $package_filter === $package['dstv_package'] ? 'selected' : '' ?>>
                             <?= htmlspecialchars($package['dstv_package']) ?>
                         </option>
-                    <?php endwhile; ?>
+                    <?php endforeach; ?>
                 </select>
             </div>
             
@@ -234,6 +280,11 @@ $packages_result = mysqli_query($conn, $packages_query);
             <h3 class="text-xl font-semibold text-white">Orders History</h3>
             <div class="text-gray-400 text-sm">
                 Showing <?= $offset + 1 ?>-<?= min($offset + $records_per_page, $total_records) ?> of <?= number_format($total_records) ?> orders
+                <?php if ($total_records > 0): ?>
+                    <span class="text-green-400 ml-2">✓ Orders found</span>
+                <?php else: ?>
+                    <span class="text-yellow-400 ml-2">⚠ No orders match filters</span>
+                <?php endif; ?>
             </div>
         </div>
         
@@ -252,7 +303,11 @@ $packages_result = mysqli_query($conn, $packages_query);
                     </tr>
                 </thead>
                 <tbody>
-                    <?php while ($order = $orders_result->fetch_assoc()): ?>
+                    <?php 
+                    $row_count = 0;
+                    while ($order = $orders_result->fetch_assoc()): 
+                        $row_count++;
+                    ?>
                         <tr class="border-b border-white/5 hover:bg-white/5">
                             <td class="py-3 px-4 text-white font-mono text-sm"><?= htmlspecialchars($order['order_reference']) ?></td>
                             <td class="py-3 px-4">
@@ -267,7 +322,17 @@ $packages_result = mysqli_query($conn, $packages_query);
                                     <?= htmlspecialchars($order['dstv_package']) ?>
                                 </span>
                             </td>
-                            <td class="py-3 px-4 text-white font-mono text-sm"><?= htmlspecialchars($order['smartcard_number']) ?></td>
+                            <td class="py-3 px-4">
+                                <div class="flex items-center">
+                                    <span class="text-white font-mono text-sm" id="smartcard-<?= $order['id'] ?>"><?= htmlspecialchars($order['smartcard_number']) ?></span>
+                                    <button onclick="copyText('<?= htmlspecialchars($order['smartcard_number'], ENT_QUOTES) ?>', 'smartcard-<?= $order['id'] ?>')" class="ml-2 text-gray-500 hover:text-blue-400 transition-colors" title="Copy smartcard number">
+                                        <i class="fas fa-copy text-sm"></i>
+                                    </button>
+                                    <button onclick="openEditSmartcardModal(<?= $order['id'] ?>, '<?= htmlspecialchars($order['smartcard_number'], ENT_QUOTES) ?>')" class="ml-2 text-gray-500 hover:text-green-400 transition-colors" title="Edit smartcard number">
+                                        <i class="fas fa-edit text-sm"></i>
+                                    </button>
+                                </div>
+                            </td>
                             <td class="py-3 px-4 text-green-400 font-semibold">GHC <?= number_format($order['amount'], 2) ?></td>
                             <td class="py-3 px-4">
                                 <?php
@@ -292,12 +357,10 @@ $packages_result = mysqli_query($conn, $packages_query);
                                             class="px-3 py-1 bg-blue-500/20 text-blue-400 hover:bg-blue-500/30 rounded-lg font-medium transition-colors text-sm">
                                         <i class="fas fa-eye mr-1"></i>View
                                     </button>
-                                    <?php if ($order['status'] === 'paid' || $order['status'] === 'processing'): ?>
-                                        <button onclick="processOrder(<?= $order['id'] ?>)" 
-                                                class="px-3 py-1 bg-green-500/20 text-green-400 hover:bg-green-500/30 rounded-lg font-medium transition-colors text-sm">
-                                            <i class="fas fa-cog mr-1"></i>Process
-                                        </button>
-                                    <?php endif; ?>
+                                    <button onclick="processOrder(<?= $order['id'] ?>)" 
+                                            class="px-3 py-1 bg-green-500/20 text-green-400 hover:bg-green-500/30 rounded-lg font-medium transition-colors text-sm">
+                                        <i class="fas fa-cog mr-1"></i>Process
+                                    </button>
                                 </div>
                             </td>
                         </tr>
@@ -305,6 +368,17 @@ $packages_result = mysqli_query($conn, $packages_query);
                 </tbody>
             </table>
         </div>
+        
+        <?php if ($row_count == 0): ?>
+            <div class="text-center py-12">
+                <i class="fas fa-tv text-6xl text-gray-600 mb-4"></i>
+                <p class="text-gray-400 text-lg mb-2">No orders found</p>
+                <p class="text-gray-500 text-sm">Orders will appear here once they are created.</p>
+                <?php if ($total_records > 0): ?>
+                    <p class="text-yellow-400 text-sm mt-2">Note: Total orders in database: <?= $total_records ?>, but none match the current filters.</p>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
 
         <!-- Pagination -->
         <?php if ($total_pages > 1): ?>
@@ -357,6 +431,40 @@ $packages_result = mysqli_query($conn, $packages_query);
     </div>
 </div>
 
+<!-- Edit Smartcard Modal -->
+<div id="editSmartcardModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden">
+    <div class="flex items-center justify-center min-h-screen p-4">
+        <div class="bg-white/10 backdrop-blur-lg border border-white/20 rounded-2xl p-8 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-2xl font-bold text-white">Edit Smartcard Number</h3>
+                <button onclick="closeEditSmartcardModal()" class="text-gray-400 hover:text-white text-2xl">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <form method="POST" class="space-y-6">
+                <input type="hidden" name="action" value="update_smartcard">
+                <input type="hidden" name="order_id" id="edit_smartcard_order_id">
+                
+                <div>
+                    <label for="edit_smartcard_number" class="block text-white font-medium mb-2">Smartcard Number *</label>
+                    <input type="text" name="smartcard_number" id="edit_smartcard_number" required 
+                           class="w-full bg-white/10 border border-white/20 rounded-lg p-3 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500 font-mono">
+                </div>
+                
+                <div class="flex gap-4">
+                    <button type="submit" class="flex-1 bg-red-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-red-700 transition-colors">
+                        <i class="fas fa-save mr-2"></i>Update Smartcard
+                    </button>
+                    <button type="button" onclick="closeEditSmartcardModal()" class="flex-1 bg-gray-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-gray-700 transition-colors">
+                        Cancel
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <!-- Process Order Modal -->
 <div id="processOrderModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden">
     <div class="flex items-center justify-center min-h-screen p-4">
@@ -374,9 +482,14 @@ $packages_result = mysqli_query($conn, $packages_query);
                 
                 <div>
                     <label class="block text-white font-medium mb-2">DSTV Credentials</label>
-                    <textarea name="credentials_delivered" id="credentialsDelivered" rows="4" 
-                              class="w-full bg-white/10 border border-white/20 rounded-lg p-3 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500"
-                              placeholder="Enter DSTV credentials, activation codes, or any relevant information"></textarea>
+                    <div class="flex items-center gap-2">
+                        <textarea name="credentials_delivered" id="credentialsDelivered" rows="4" 
+                                  class="flex-1 w-full bg-white/10 border border-white/20 rounded-lg p-3 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500"
+                                  placeholder="Enter DSTV credentials, activation codes, or any relevant information"></textarea>
+                        <button type="button" onclick="copyTextareaContent('credentialsDelivered')" class="px-3 py-2 bg-blue-500/20 text-blue-400 hover:bg-blue-500/30 rounded-lg transition-colors" title="Copy credentials">
+                            <i class="fas fa-copy"></i>
+                        </button>
+                    </div>
                 </div>
                 
                 <div>
@@ -436,6 +549,139 @@ function processOrder(orderId) {
 function closeProcessOrderModal() {
     document.getElementById('processOrderModal').classList.add('hidden');
 }
+
+function copyTextareaContent(textareaId) {
+    const textarea = document.getElementById(textareaId);
+    if (textarea) {
+        const text = textarea.value.trim();
+        if (!text) {
+            showCopyNotification('No content to copy', 'error');
+            return;
+        }
+        
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(() => {
+                showCopyNotification('Credentials copied to clipboard!');
+            }).catch(err => {
+                console.error('Failed to copy:', err);
+                showCopyNotification('Failed to copy', 'error');
+            });
+        } else {
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showCopyNotification('Credentials copied to clipboard!');
+            } catch (err) {
+                console.error('Failed to copy:', err);
+                showCopyNotification('Failed to copy', 'error');
+            }
+        }
+    }
+}
+
+function copyText(text, elementId) {
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => {
+            showCopyNotification('Copied to clipboard!');
+            if (elementId) {
+                const element = document.getElementById(elementId);
+                if (element) {
+                    const originalColor = element.style.color;
+                    element.style.color = '#10b981';
+                    setTimeout(() => {
+                        element.style.color = originalColor;
+                    }, 500);
+                }
+            }
+        }).catch(err => {
+            console.error('Failed to copy:', err);
+            showCopyNotification('Failed to copy', 'error');
+        });
+    } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        textarea.style.left = '-9999px';
+        document.body.appendChild(textarea);
+        textarea.select();
+        
+        try {
+            document.execCommand('copy');
+            showCopyNotification('Copied to clipboard!');
+            if (elementId) {
+                const element = document.getElementById(elementId);
+                if (element) {
+                    const originalColor = element.style.color;
+                    element.style.color = '#10b981';
+                    setTimeout(() => {
+                        element.style.color = originalColor;
+                    }, 500);
+                }
+            }
+        } catch (err) {
+            console.error('Failed to copy:', err);
+            showCopyNotification('Failed to copy', 'error');
+        } finally {
+            document.body.removeChild(textarea);
+        }
+    }
+}
+
+function showCopyNotification(message, type = 'success') {
+    const existing = document.getElementById('copy-notification');
+    if (existing) {
+        existing.remove();
+    }
+    
+    const notification = document.createElement('div');
+    notification.id = 'copy-notification';
+    notification.className = `fixed top-4 right-4 px-6 py-3 rounded-lg shadow-lg z-50 transition-all duration-300 ${
+        type === 'success' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'
+    }`;
+    notification.innerHTML = `
+        <div class="flex items-center space-x-2">
+            <i class="fas ${type === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle'}"></i>
+            <span>${message}</span>
+        </div>
+    `;
+    
+    document.body.appendChild(notification);
+    
+    setTimeout(() => {
+        notification.style.opacity = '0';
+        notification.style.transform = 'translateY(-20px)';
+        setTimeout(() => {
+            if (notification.parentNode) {
+                notification.parentNode.removeChild(notification);
+            }
+        }, 300);
+    }, 3000);
+}
+
+function openEditSmartcardModal(orderId, smartcardNumber) {
+    document.getElementById('edit_smartcard_order_id').value = orderId;
+    document.getElementById('edit_smartcard_number').value = smartcardNumber;
+    document.getElementById('editSmartcardModal').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+}
+
+function closeEditSmartcardModal() {
+    document.getElementById('editSmartcardModal').classList.add('hidden');
+    document.body.style.overflow = '';
+}
+
+// Close modal when clicking outside
+window.addEventListener('click', function(event) {
+    const editModal = document.getElementById('editSmartcardModal');
+    const processModal = document.getElementById('processOrderModal');
+    if (event.target === editModal) {
+        closeEditSmartcardModal();
+    }
+    if (event.target === processModal) {
+        closeProcessOrderModal();
+    }
+});
 
 // Handle process order form submission
 document.getElementById('processOrderForm').addEventListener('submit', function(e) {

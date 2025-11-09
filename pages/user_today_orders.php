@@ -59,10 +59,19 @@ $orders_stmt->close();
 // Calculate statistics
 $totalAmount = 0;
 $totalDataMB = 0;
+$pendingOrders = 0;
+$deliveredOrders = 0;
 
 foreach ($orders_data as $order) {
     // Sum total amount
     $totalAmount += floatval($order['amount']);
+    
+    // Count orders by status
+    if ($order['status'] === 'pending' || $order['status'] === 'processing') {
+        $pendingOrders++;
+    } elseif ($order['status'] === 'delivered') {
+        $deliveredOrders++;
+    }
     
     // Parse package size and convert to MB
     $packageSize = trim($order['package_size']);
@@ -91,55 +100,75 @@ $totalOrders = count($orders_data);
         </h2>
     </div>
 
-    <!-- Statistics Cards -->
-    <?php if (!empty($orders_data)): ?>
-    <div class="grid grid-cols-3 gap-2 mb-4">
+    <!-- Statistics Cards with Glass Effect -->
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mb-6">
         <!-- Total Orders -->
-        <div class="bg-gradient-to-br from-blue-500/90 to-blue-600/90 rounded-md p-2 shadow-sm border border-blue-400/20">
-            <div class="flex items-center justify-between gap-1.5">
-                <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                    <div class="w-6 h-6 bg-blue-400/20 rounded-full flex items-center justify-center flex-shrink-0">
-                        <i class="fas fa-shopping-cart text-blue-100 text-[10px]"></i>
-                    </div>
-                    <p class="text-[10px] text-blue-100 truncate">Orders</p>
+        <div class="bg-white/5 backdrop-blur-md border border-white/10 rounded-xl p-3 sm:p-4 shadow-lg hover:bg-white/10 transition-all duration-300">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 bg-blue-500/20 rounded-lg flex items-center justify-center flex-shrink-0">
+                    <i class="fas fa-shopping-cart text-blue-400 text-base sm:text-lg"></i>
                 </div>
-                <p class="text-sm font-bold text-white leading-none whitespace-nowrap"><?php echo number_format($totalOrders); ?></p>
+                <div class="flex-1 min-w-0">
+                    <p class="text-xs sm:text-sm text-gray-400 mb-0.5 sm:mb-1">Total Orders</p>
+                    <p class="text-lg sm:text-xl font-bold text-white leading-tight"><?php echo number_format($totalOrders); ?></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pending Orders -->
+        <div class="bg-white/5 backdrop-blur-md border border-white/10 rounded-xl p-3 sm:p-4 shadow-lg hover:bg-white/10 transition-all duration-300">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 bg-yellow-500/20 rounded-lg flex items-center justify-center flex-shrink-0">
+                    <i class="fas fa-clock text-yellow-400 text-base sm:text-lg"></i>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <p class="text-xs sm:text-sm text-gray-400 mb-0.5 sm:mb-1">Pending</p>
+                    <p class="text-lg sm:text-xl font-bold text-white leading-tight"><?php echo number_format($pendingOrders); ?></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Delivered Orders -->
+        <div class="bg-white/5 backdrop-blur-md border border-white/10 rounded-xl p-3 sm:p-4 shadow-lg hover:bg-white/10 transition-all duration-300">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 bg-green-500/20 rounded-lg flex items-center justify-center flex-shrink-0">
+                    <i class="fas fa-check-circle text-green-400 text-base sm:text-lg"></i>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <p class="text-xs sm:text-sm text-gray-400 mb-0.5 sm:mb-1">Delivered</p>
+                    <p class="text-lg sm:text-xl font-bold text-white leading-tight"><?php echo number_format($deliveredOrders); ?></p>
+                </div>
             </div>
         </div>
 
         <!-- Total Data Served -->
-        <div class="bg-gradient-to-br from-purple-500/90 to-purple-600/90 rounded-md p-2 shadow-sm border border-purple-400/20">
-            <div class="flex items-center justify-between gap-1.5">
-                <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                    <div class="w-6 h-6 bg-purple-400/20 rounded-full flex items-center justify-center flex-shrink-0">
-                        <i class="fas fa-database text-purple-100 text-[10px]"></i>
-                    </div>
-                    <p class="text-[10px] text-purple-100 truncate">Data</p>
+        <div class="bg-white/5 backdrop-blur-md border border-white/10 rounded-xl p-3 sm:p-4 shadow-lg hover:bg-white/10 transition-all duration-300">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 bg-purple-500/20 rounded-lg flex items-center justify-center flex-shrink-0">
+                    <i class="fas fa-database text-purple-400 text-base sm:text-lg"></i>
                 </div>
-                <div class="text-right">
-                    <p class="text-sm font-bold text-white leading-none whitespace-nowrap"><?php echo number_format($totalDataGB, 2); ?>GB</p>
-                    <p class="text-[9px] text-purple-100/70 leading-none"><?php echo number_format($totalDataMB, 0); ?>MB</p>
+                <div class="flex-1 min-w-0">
+                    <p class="text-xs sm:text-sm text-gray-400 mb-0.5 sm:mb-1">Data Served</p>
+                    <p class="text-base sm:text-lg font-bold text-white leading-tight"><?php echo number_format($totalDataGB, 2); ?>GB</p>
+                    <p class="text-[10px] sm:text-xs text-gray-400 leading-none"><?php echo number_format($totalDataMB, 0); ?>MB</p>
                 </div>
             </div>
         </div>
 
         <!-- Total Amount Spent -->
-        <div class="bg-gradient-to-br from-green-500/90 to-green-600/90 rounded-md p-2 shadow-sm border border-green-400/20">
-            <div class="flex items-center justify-between gap-1.5">
-                <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                    <div class="w-6 h-6 bg-green-400/20 rounded-full flex items-center justify-center flex-shrink-0">
-                        <i class="fas fa-money-bill-wave text-green-100 text-[10px]"></i>
-                    </div>
-                    <p class="text-[10px] text-green-100 truncate">Spent</p>
+        <div class="bg-white/5 backdrop-blur-md border border-white/10 rounded-xl p-3 sm:p-4 shadow-lg hover:bg-white/10 transition-all duration-300">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 bg-emerald-500/20 rounded-lg flex items-center justify-center flex-shrink-0">
+                    <i class="fas fa-money-bill-wave text-emerald-400 text-base sm:text-lg"></i>
                 </div>
-                <div class="text-right">
-                    <p class="text-sm font-bold text-white leading-none whitespace-nowrap"><?php echo number_format($totalAmount, 2); ?></p>
-                    <p class="text-[9px] text-green-100/70 leading-none">GHS</p>
+                <div class="flex-1 min-w-0">
+                    <p class="text-xs sm:text-sm text-gray-400 mb-0.5 sm:mb-1">Total Spent</p>
+                    <p class="text-base sm:text-lg font-bold text-white leading-tight"><?php echo number_format($totalAmount, 2); ?></p>
+                    <p class="text-[10px] sm:text-xs text-gray-400 leading-none">GHS</p>
                 </div>
             </div>
         </div>
     </div>
-    <?php endif; ?>
 
     <!-- Filters -->
     <div class="bg-gray-700 rounded-xl p-4 mb-6">

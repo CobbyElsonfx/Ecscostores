@@ -28,8 +28,8 @@ if (empty($credentials_delivered)) {
     exit;
 }
 
-// Get order details first
-$stmt = $conn->prepare("SELECT * FROM dstv_orders WHERE id = ? AND status IN ('paid', 'processing')");
+// Get order details first - allow processing orders with any status
+$stmt = $conn->prepare("SELECT * FROM dstv_orders WHERE id = ?");
 $stmt->bind_param("i", $order_id);
 $stmt->execute();
 $result = $stmt->get_result();
@@ -37,7 +37,7 @@ $order = $result->fetch_assoc();
 $stmt->close();
 
 if (!$order) {
-    echo json_encode(['success' => false, 'message' => 'Order not found or cannot be processed']);
+    echo json_encode(['success' => false, 'message' => 'Order not found']);
     exit;
 }
 
@@ -56,6 +56,23 @@ try {
     
     // Log the completion
     error_log("DSTV order completed: Order ID $order_id, Reference: " . $order['order_reference']);
+    
+    // Send notifications to customer
+    require_once '../../app/classes/DSTVNotificationManager.php';
+    $notificationManager = new DSTVNotificationManager($conn);
+    
+    $delivery_method = $order['delivery_method'] ?? 'both';
+    $notification_sent = $notificationManager->sendCredentialsToCustomer(
+        $order_id, 
+        $credentials_delivered, 
+        $delivery_method
+    );
+    
+    if (!$notification_sent) {
+        error_log("DSTV notification sending failed for order ID: $order_id");
+    } else {
+        error_log("DSTV notifications sent successfully for order ID: $order_id");
+    }
     
     // Commit transaction
     $conn->commit();

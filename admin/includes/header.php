@@ -455,16 +455,16 @@ if (!isset($page_description)) {
                     <span class="text-sm font-medium">DSTV Packages</span>
                 </a>
 
-                <!-- Subscription Orders History -->
-                <a href="index.php?page=subscription_orders_history" class="sidebar-nav-item flex items-center space-x-3 px-3 py-2.5 text-gray-300 hover:text-white hover:bg-gray-700/30 rounded-lg transition-all duration-200 group">
-                    <i class="fas fa-subscription w-4 text-sm"></i>
-                    <span class="text-sm font-medium">Subscription Orders History</span>
+                <!-- Subscription Orders (Unified) -->
+                <a href="index.php?page=subscription_orders_unified" class="sidebar-nav-item flex items-center space-x-3 px-3 py-2.5 text-gray-300 hover:text-white hover:bg-gray-700/30 rounded-lg transition-all duration-200 group">
+                    <i class="fas fa-box-open w-4 text-sm"></i>
+                    <span class="text-sm font-medium">Subscription Orders</span>
                 </a>
 
-                <!-- Subscription Management -->
-                <a href="index.php?page=subscription_management" class="sidebar-nav-item flex items-center space-x-3 px-3 py-2.5 text-gray-300 hover:text-white hover:bg-gray-700/30 rounded-lg transition-all duration-200 group">
-                    <i class="fas fa-subscription w-4 text-sm"></i>
-                    <span class="text-sm font-medium">Subscription Management</span>
+                <!-- Subscription Credentials -->
+                <a href="index.php?page=subscription_credentials_management" class="sidebar-nav-item flex items-center space-x-3 px-3 py-2.5 text-gray-300 hover:text-white hover:bg-gray-700/30 rounded-lg transition-all duration-200 group">
+                    <i class="fas fa-key w-4 text-sm"></i>
+                    <span class="text-sm font-medium">Subscription Credentials</span>
                 </a>
 
                 <!-- AFA Management -->
@@ -560,6 +560,10 @@ if (!isset($page_description)) {
                         <a href="index.php?page=complaints" class="sidebar-nav-item flex items-center space-x-3 px-3 py-2 text-gray-400 hover:text-white hover:bg-gray-700/30 rounded-lg transition-all duration-200 group">
                             <i class="fas fa-exclamation-triangle w-3 text-xs"></i>
                             <span class="text-xs font-medium">Complaints</span>
+                        </a>
+                        <a href="index.php?page=pending_registrations_management" class="sidebar-nav-item flex items-center space-x-3 px-3 py-2 text-gray-400 hover:text-white hover:bg-gray-700/30 rounded-lg transition-all duration-200 group">
+                            <i class="fas fa-hourglass-half w-3 text-xs"></i>
+                            <span class="text-xs font-medium">Pending Registrations</span>
                         </a>
                         <a href="index.php?page=password_management" class="sidebar-nav-item flex items-center space-x-3 px-3 py-2 text-gray-400 hover:text-white hover:bg-gray-700/30 rounded-lg transition-all duration-200 group">
                             <i class="fas fa-shield-alt w-3 text-xs"></i>

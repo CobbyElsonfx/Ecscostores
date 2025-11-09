@@ -2164,7 +2164,7 @@ setTimeout(() => {
                 if (response.ok) {
                     // Get filename from Content-Disposition header
                     const contentDisposition = response.headers.get('Content-Disposition');
-                    let filename = `agent_${networkType}_orders_export.csv`;
+                    let filename = `agent_${networkType}_orders_export.xlsx`;
                     if (contentDisposition) {
                         const filenameMatch = contentDisposition.match(/filename="(.+)"/);
                         if (filenameMatch) {

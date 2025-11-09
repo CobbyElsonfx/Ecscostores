@@ -603,9 +603,12 @@ if (isset($_POST['checkout'])) {
                         $beneficiaryNumber = $item['beneficiary_number'];
                         $networkType = $item['network_type'];
 
+                        // Set status: 'delivered' for airtel_tigo, 'pending' for others
+                        $orderStatus = ($networkType === 'airtel_tigo') ? 'delivered' : 'pending';
+
                         // Insert into agent_orders table
-                        $stmt = $conn->prepare("INSERT INTO agent_orders (agent_id, package_size, amount, beneficiary_number, network_type, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', NOW())");
-                        $stmt->bind_param("issss", $user_id, $bundle, $cost, $beneficiaryNumber, $networkType);
+                        $stmt = $conn->prepare("INSERT INTO agent_orders (agent_id, package_size, amount, beneficiary_number, network_type, status, created_at) VALUES (?, ?, ?, ?, ?, ?, NOW())");
+                        $stmt->bind_param("isssss", $user_id, $bundle, $cost, $beneficiaryNumber, $networkType, $orderStatus);
                         if (!$stmt->execute()) {
                             throw new Exception("Failed to create order for $beneficiaryNumber");
                         }
@@ -634,14 +637,18 @@ if (isset($_POST['checkout'])) {
                                     
                                     $dataWebsiteTransactionId = $purchaseId ? (string)$purchaseId : null;
                                     
+                                    // Keep status as 'delivered' for airtel_tigo, 'pending' for others
+                                    $apiSuccessStatus = ($networkType === 'airtel_tigo') ? 'delivered' : 'pending';
+                                    
                                     // Update agent_orders with external transaction details
-                                    $updateStmt = $conn->prepare("UPDATE agent_orders SET status = 'pending', external_transaction_id = ?, external_reference = ? WHERE id = ?");
-                                    $updateStmt->bind_param("ssi", $dataWebsiteTransactionId, $externalApiReference, $agentOrderId);
+                                    $updateStmt = $conn->prepare("UPDATE agent_orders SET status = ?, external_transaction_id = ?, external_reference = ? WHERE id = ?");
+                                    $updateStmt->bind_param("sssi", $apiSuccessStatus, $dataWebsiteTransactionId, $externalApiReference, $agentOrderId);
                                     $updateStmt->execute();
                                     $updateStmt->close();
                                     
                                     $successCount++;
-                                    $apiResults[] = "✅ $beneficiaryNumber ($bundle) - API Success (Pending Delivery)";
+                                    $statusMsg = ($networkType === 'airtel_tigo') ? 'Delivered' : 'Pending Delivery';
+                                    $apiResults[] = "✅ $beneficiaryNumber ($bundle) - API Success ($statusMsg)";
                                 } else {
                                     // API call failed
                                     $updateStmt = $conn->prepare("UPDATE agent_orders SET status = 'failed' WHERE id = ?");
@@ -680,7 +687,8 @@ if (isset($_POST['checkout'])) {
                     }
                     $message .= "Check your order history for details.";
                     
-                    $success_message = $message;
+                    // Store success message in session so it persists after redirect
+                    $_SESSION['checkout_success_message'] = $message;
                     
                     // Store API results in session for detailed view (optional)
                     $_SESSION['last_checkout_results'] = $apiResults;
@@ -719,6 +727,21 @@ if (!empty($_SESSION['cart'])) {
         // Clear invalid cart
         $_SESSION['cart'] = [];
         $error_message = "Cart contains invalid items and has been cleared: " . $cartValidation['error'];
+    }
+}
+
+// Handle checkout success/failure messages
+if (isset($_GET['checkout'])) {
+    if ($_GET['checkout'] === 'success') {
+        // Check if there's a detailed message in session
+        if (isset($_SESSION['checkout_success_message'])) {
+            $success_message = $_SESSION['checkout_success_message'];
+            unset($_SESSION['checkout_success_message']);
+        } else {
+            $success_message = "Checkout successful! Your orders have been processed.";
+        }
+    } elseif ($_GET['checkout'] === 'failed') {
+        $error_message = "Checkout failed. Please try again or contact support.";
     }
 }
 

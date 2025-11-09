@@ -63,12 +63,15 @@ if ($_POST && isset($_POST['momo_name']) && isset($_POST['momo_number']) && isse
                         $reference = 'ORD' . date('Ymd') . rand(1000, 9999);
                     }
                     
+                    // Set status: 'delivered' for airtel_tigo, 'pending' for others
+                    $orderStatus = ($network_type === 'airtel_tigo') ? 'delivered' : 'pending';
+                    
                     // Insert into both orders table and pending_databundle_orders table
-                    $stmt = $conn->prepare("INSERT INTO orders (user_id, order_reference, momo_name, package_size, amount, beneficiary_number, network_type, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', NOW())");
+                    $stmt = $conn->prepare("INSERT INTO orders (user_id, order_reference, momo_name, package_size, amount, beneficiary_number, network_type, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())");
                     
                     if ($stmt) {
                         $user_id = null; // For regular users, user_id is NULL
-                        $stmt->bind_param("isssdss", $user_id, $reference, $momo_name, $package, $amount, $phone, $network_type);
+                        $stmt->bind_param("isssdsss", $user_id, $reference, $momo_name, $package, $amount, $phone, $network_type, $orderStatus);
                         
                         if ($stmt->execute()) {
                             $order_id = $conn->insert_id;

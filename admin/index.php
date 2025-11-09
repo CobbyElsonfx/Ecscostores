@@ -73,11 +73,14 @@ $allowedPages = [
     'dstv_orders_history' => 'DSTV Orders History',
     'dstv_packages_management' => 'DSTV Packages Management',
     'registration_fees_management' => 'Registration Fees Management',
-    'subscription_orders_history' => 'Subscription Orders History',
-    'subscription_management' => 'Subscription Management',
+    'subscription_orders_unified' => 'Subscription Orders Management',
+    'subscription_credentials_management' => 'Subscription Credentials Management',
+    'subscription_orders_history' => 'Subscription Orders History (Legacy)',
+    'subscription_management' => 'Subscription Management (Legacy)',
     'afa_management' => 'AFA Management',
     'afa_settings' => 'AFA Settings',
-    'sms_templates' => 'SMS Templates'
+    'sms_templates' => 'SMS Templates',
+    'pending_registrations_management' => 'Pending Registrations Management'
 ];
 
 // Validate page parameter
@@ -175,6 +178,12 @@ switch ($page) {
     case 'registration_fees_management':
         include 'pages/registration_fees_management.php';
         break;
+    case 'subscription_orders_unified':
+        include 'pages/subscription_orders_unified.php';
+        break;
+    case 'subscription_credentials_management':
+        include 'pages/subscription_credentials_management.php';
+        break;
     case 'subscription_orders_history':
         include 'pages/subscription_orders_history.php';
         break;
@@ -189,6 +198,9 @@ switch ($page) {
         break;
     case 'sms_templates':
         include 'pages/sms_templates.php';
+        break;
+    case 'pending_registrations_management':
+        include 'pages/pending_registrations_management.php';
         break;
     default:
         include 'pages/admin_dashboard.php';

@@ -5,6 +5,13 @@
  * Works exactly like Paystack redirect
  */
 
+// Ensure no output before session_start
+if (ob_get_level()) { 
+    ob_end_clean(); 
+}
+ob_start();
+session_start();
+
 require_once 'config.php';
 require_once 'config_moolre.php';
 require_once 'app/classes/MinimumTopupManager.php';
@@ -22,24 +29,70 @@ if ($reference === '' || $amountKobo <= 0) {
     exit;
 }
 
-// Minimum amount check
-if ($amountKobo < 100) {
-    http_response_code(400);
-    echo 'Minimum payment amount is 1.00 GHS';
-    exit;
-}
-
 // Convert to GHS
 $amountGHS = $amountKobo / 100;
 
-// Only apply minimum topup validation for user topups
+// Apply minimum amount checks ONLY for user topups (not for registration, bundle, etc.)
 if ($paymentType === 'topup') {
+    // Check minimum amount (1.00 GHS) for topups
+    if ($amountKobo < 100) {
+        http_response_code(400);
+        echo 'Minimum top-up amount is 1.00 GHS';
+        exit;
+    }
+    
+    // Check admin-configured minimum topup amount
     $minimumTopupManager = new MinimumTopupManager($conn);
     $validation = $minimumTopupManager->validateTopupAmount($amountGHS);
     if (!$validation['valid']) {
         http_response_code(400);
         echo $validation['message'];
         exit;
+    }
+}
+
+// For topup payments, create the orders_payments record BEFORE redirecting
+// This ensures the callback can find and process the payment
+if ($paymentType === 'topup') {
+    $userId = isset($_SESSION['user_id']) ? intval($_SESSION['user_id']) : 0;
+    
+    if ($userId <= 0) {
+        http_response_code(400);
+        echo 'User session required for top-up';
+        exit;
+    }
+    
+    // Check if payment record already exists (prevent duplicates)
+    $checkStmt = $conn->prepare("SELECT id, payment_status FROM orders_payments WHERE payment_reference = ? LIMIT 1");
+    $checkStmt->bind_param("s", $reference);
+    $checkStmt->execute();
+    $checkResult = $checkStmt->get_result();
+    $existingPayment = $checkResult->fetch_assoc();
+    $checkStmt->close();
+    
+    // If payment doesn't exist, create it with 'pending' status
+    if (!$existingPayment) {
+        $amountGHS = $amountKobo / 100;
+        
+        $insertStmt = $conn->prepare("INSERT INTO orders_payments (user_id, total_amount, payment_method, payment_status, payment_reference, created_at) VALUES (?, ?, 'moolre', 'pending', ?, NOW())");
+        $insertStmt->bind_param("ids", $userId, $amountGHS, $reference);
+        
+        if (!$insertStmt->execute()) {
+            error_log("Moolre redirect: Failed to create payment record: " . $insertStmt->error);
+            $insertStmt->close();
+            http_response_code(500);
+            echo 'Failed to initialize payment record';
+            exit;
+        }
+        $insertStmt->close();
+        error_log("Moolre redirect: Created payment record for topup - Reference: $reference, User: $userId, Amount: $amountGHS");
+    } else {
+        // Payment record exists - check if already completed
+        if ($existingPayment['payment_status'] === 'completed') {
+            error_log("Moolre redirect: Payment $reference already completed - redirecting to success");
+            header('Location: user_index.php?topup=success&amount=' . number_format($amountKobo / 100, 2));
+            exit;
+        }
     }
 }
 

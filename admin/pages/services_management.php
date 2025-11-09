@@ -10,13 +10,14 @@ $error_message = '';
 if ($_POST && isset($_POST['action']) && $_POST['action'] === 'add_service') {
     $service_name = trim($_POST['service_name']);
     $service_description = trim($_POST['service_description']);
+    $service_type = isset($_POST['service_type']) ? trim($_POST['service_type']) : 'service';
     $service_icon = trim($_POST['service_icon']);
     $service_color = trim($_POST['service_color']);
     $sort_order = intval($_POST['sort_order']);
     
     if (!empty($service_name)) {
-        $stmt = $conn->prepare("INSERT INTO services (service_name, service_description, service_icon, service_color, sort_order, is_active) VALUES (?, ?, ?, ?, ?, 1)");
-        $stmt->bind_param("ssssi", $service_name, $service_description, $service_icon, $service_color, $sort_order);
+        $stmt = $conn->prepare("INSERT INTO services (service_name, service_description, service_type, service_icon, service_color, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, 1)");
+        $stmt->bind_param("sssssi", $service_name, $service_description, $service_type, $service_icon, $service_color, $sort_order);
         
         if ($stmt->execute()) {
             $success_message = "Service '{$service_name}' added successfully!";
@@ -34,13 +35,14 @@ if ($_POST && isset($_POST['action']) && $_POST['action'] === 'edit_service') {
     $service_id = intval($_POST['service_id']);
     $service_name = trim($_POST['service_name']);
     $service_description = trim($_POST['service_description']);
+    $service_type = isset($_POST['service_type']) ? trim($_POST['service_type']) : 'service';
     $service_icon = trim($_POST['service_icon']);
     $service_color = trim($_POST['service_color']);
     $sort_order = intval($_POST['sort_order']);
     
     if (!empty($service_name)) {
-        $stmt = $conn->prepare("UPDATE services SET service_name = ?, service_description = ?, service_icon = ?, service_color = ?, sort_order = ? WHERE id = ?");
-        $stmt->bind_param("ssssii", $service_name, $service_description, $service_icon, $service_color, $sort_order, $service_id);
+        $stmt = $conn->prepare("UPDATE services SET service_name = ?, service_description = ?, service_type = ?, service_icon = ?, service_color = ?, sort_order = ? WHERE id = ?");
+        $stmt->bind_param("sssssii", $service_name, $service_description, $service_type, $service_icon, $service_color, $sort_order, $service_id);
         
         if ($stmt->execute()) {
             $success_message = "Service updated successfully!";
@@ -117,7 +119,7 @@ if ($_POST && isset($_POST['action']) && $_POST['action'] === 'edit_package') {
     
     if (!empty($package_name) && $price > 0) {
         $stmt = $conn->prepare("UPDATE service_packages SET service_id = ?, package_name = ?, package_description = ?, price = ?, duration = ?, requirements = ?, sort_order = ? WHERE id = ?");
-        $stmt->bind_param("issdssi", $service_id, $package_name, $package_description, $price, $duration, $requirements, $sort_order, $package_id);
+		$stmt->bind_param("issdssii", $service_id, $package_name, $package_description, $price, $duration, $requirements, $sort_order, $package_id);
         
         if ($stmt->execute()) {
             $success_message = "Package updated successfully!";
@@ -503,6 +505,15 @@ function showAddServiceModal() {
                         <textarea name="service_description" rows="3" class="w-full bg-white/10 border border-white/20 rounded-lg p-3 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Enter a brief description of the service"></textarea>
                     </div>
                     
+                    <div>
+                        <label class="block text-white font-medium mb-2">Service Type *</label>
+                        <select name="service_type" class="w-full bg-white/10 border border-white/20 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                            <option value="service">One-Time Service</option>
+                            <option value="subscription">Subscription (Recurring)</option>
+                        </select>
+                        <p class="text-gray-400 text-xs mt-1">Subscriptions go to subscription_orders table, one-time services go to service_orders table</p>
+                    </div>
+                    
                     <div class="grid grid-cols-2 gap-4">
                         <div>
                             <label class="block text-white font-medium mb-2">Icon Class *</label>
@@ -659,6 +670,15 @@ function editService(serviceId) {
                                 <div>
                                     <label class="block text-white font-medium mb-2">Description</label>
                                     <textarea name="service_description" rows="3" class="w-full bg-white/10 border border-white/20 rounded-lg p-3 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500">${service.service_description || ''}</textarea>
+                                </div>
+                                
+                                <div>
+                                    <label class="block text-white font-medium mb-2">Service Type *</label>
+                                    <select name="service_type" class="w-full bg-white/10 border border-white/20 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                                        <option value="service" ${service.service_type === 'service' ? 'selected' : ''}>One-Time Service</option>
+                                        <option value="subscription" ${service.service_type === 'subscription' ? 'selected' : ''}>Subscription (Recurring)</option>
+                                    </select>
+                                    <p class="text-gray-400 text-xs mt-1">Subscriptions go to subscription_orders table, one-time services go to service_orders table</p>
                                 </div>
                                 
                                 <div class="grid grid-cols-2 gap-4">

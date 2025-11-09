@@ -76,6 +76,12 @@ $page_title = 'AFA Payment';
                         <span class="text-gray-400">Phone:</span>
                         <span class="text-white font-medium"><?php echo htmlspecialchars($registration['phone_number']); ?></span>
                     </div>
+                    <?php if (!empty($registration['email'])): ?>
+                    <div class="flex justify-between py-2 border-b border-gray-700">
+                        <span class="text-gray-400">Email:</span>
+                        <span class="text-white font-medium"><?php echo htmlspecialchars($registration['email']); ?></span>
+                    </div>
+                    <?php endif; ?>
                     <div class="flex justify-between py-2 border-b border-gray-700">
                         <span class="text-gray-400">Residence:</span>
                         <span class="text-white font-medium"><?php echo htmlspecialchars($registration['residence']); ?></span>

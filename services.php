@@ -54,13 +54,40 @@ if ($_POST && isset($_POST['service_id']) && isset($_POST['package_id']) && isse
         if (strlen($phone) < 10 || strlen($phone) > 10) {
             $error_message = "Phone number must be exactly 10 digits.";
         } else {
-            // Generate order ID if not provided
+            // Generate unique order ID if not provided
             if (empty($reference)) {
-                $reference = 'SRV' . date('Ymd') . rand(1000, 9999);
+                $max_attempts = 10;
+                $attempt = 0;
+                $reference = '';
+                
+                // Keep generating until we get a unique reference
+                do {
+                    // Use microtime to make it more unique, add random number
+                    $reference = 'SRV' . date('YmdHis') . rand(100, 999) . substr(microtime(true) * 10000, -4);
+                    $attempt++;
+                    
+                    // Check if reference exists in either table
+                    $check_stmt = $conn->prepare("SELECT COUNT(*) as count FROM (
+                        SELECT order_reference FROM subscription_orders WHERE order_reference = ?
+                        UNION ALL
+                        SELECT order_reference FROM service_orders WHERE order_reference = ?
+                    ) as combined");
+                    $check_stmt->bind_param("ss", $reference, $reference);
+                    $check_stmt->execute();
+                    $check_result = $check_stmt->get_result();
+                    $exists = $check_result->fetch_assoc()['count'] > 0;
+                    $check_stmt->close();
+                    
+                    if ($attempt >= $max_attempts) {
+                        // Fallback: use uniqid for guaranteed uniqueness
+                        $reference = 'SRV' . uniqid('', true);
+                        break;
+                    }
+                } while ($exists);
             }
             
             // Get service and package data
-            $service_check = $conn->prepare("SELECT service_name FROM services WHERE id = ?");
+            $service_check = $conn->prepare("SELECT service_name, service_type FROM services WHERE id = ?");
             $service_check->bind_param("i", $service_id);
             $service_check->execute();
             $service_result = $service_check->get_result();
@@ -74,7 +101,8 @@ if ($_POST && isset($_POST['service_id']) && isset($_POST['package_id']) && isse
             $package_data = $package_result->fetch_assoc();
             $package_check->close();
             
-            $is_subscription = in_array($service_data['service_name'], ['Netflix', 'Apple Music', 'iCloud', 'Canva Pro', 'Snapchat', 'ChatGPT Plus', 'YouTube Premium', 'Spotify Premium', 'Amazon Prime']);
+            // Determine if this is a subscription service based on database field
+            $is_subscription = isset($service_data['service_type']) && $service_data['service_type'] === 'subscription';
             
             if ($is_subscription) {
                 // Insert into subscription_orders table
@@ -96,8 +124,31 @@ if ($_POST && isset($_POST['service_id']) && isset($_POST['package_id']) && isse
                         echo "<script>window.location.href='payment_redirect.php?ref=" . rawurlencode($reference) . "&amount=" . intval($amount_paid * 100) . "&email=" . rawurlencode($customer_email) . "&phone=" . rawurlencode($phone) . "&type=subscription';</script>";
                         exit;
                     } else {
-                        $error_message = "Failed to save subscription order. Please try again.";
-                        error_log("Failed to execute subscription order insert: " . $stmt->error);
+                        // Check if it's a duplicate key error
+                        if (strpos($stmt->error, 'Duplicate entry') !== false || strpos($stmt->error, 'order_reference') !== false) {
+                            // Reference already exists, generate a new one and retry
+                            error_log("Duplicate reference detected: $reference, generating new one");
+                            $reference = 'SRV' . date('YmdHis') . rand(1000, 9999) . substr(microtime(true) * 10000, -4);
+                            $stmt->close();
+                            
+                            // Retry with new reference
+                            $stmt = $conn->prepare("INSERT INTO subscription_orders (order_reference, service_id, package_id, customer_name, customer_email, customer_phone, amount, delivery_method, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', NOW())");
+                            $stmt->bind_param("siisssds", $reference, $service_id, $package_id, $customer_name, $customer_email, $phone, $amount_paid, $delivery_method);
+                            
+                            if ($stmt->execute()) {
+                                if (empty($customer_email)) {
+                                    $customer_email = 'user+' . $reference . '@escostores.com';
+                                }
+                                echo "<script>window.location.href='payment_redirect.php?ref=" . rawurlencode($reference) . "&amount=" . intval($amount_paid * 100) . "&email=" . rawurlencode($customer_email) . "&phone=" . rawurlencode($phone) . "&type=subscription';</script>";
+                                exit;
+                            } else {
+                                $error_message = "Failed to save subscription order. Please try again.";
+                                error_log("Failed to execute subscription order insert (retry): " . $stmt->error);
+                            }
+                        } else {
+                            $error_message = "Failed to save subscription order. Please try again.";
+                            error_log("Failed to execute subscription order insert: " . $stmt->error);
+                        }
                     }
                     $stmt->close();
                 } else {
@@ -123,8 +174,31 @@ if ($_POST && isset($_POST['service_id']) && isset($_POST['package_id']) && isse
                         echo "<script>window.location.href='payment_redirect.php?ref=" . rawurlencode($reference) . "&amount=" . intval($amount_paid * 100) . "&email=" . rawurlencode($customer_email) . "&phone=" . rawurlencode($phone) . "&type=service';</script>";
                         exit;
                     } else {
-                        $error_message = "Failed to save order. Please try again.";
-                        error_log("Failed to execute service order insert: " . $stmt->error);
+                        // Check if it's a duplicate key error
+                        if (strpos($stmt->error, 'Duplicate entry') !== false || strpos($stmt->error, 'order_reference') !== false) {
+                            // Reference already exists, generate a new one and retry
+                            error_log("Duplicate reference detected: $reference, generating new one");
+                            $reference = 'SRV' . date('YmdHis') . rand(1000, 9999) . substr(microtime(true) * 10000, -4);
+                            $stmt->close();
+                            
+                            // Retry with new reference
+                            $stmt = $conn->prepare("INSERT INTO service_orders (order_reference, service_id, package_id, customer_name, customer_email, customer_phone, requirements_data, amount, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', NOW())");
+                            $stmt->bind_param("siissssd", $reference, $service_id, $package_id, $customer_name, $customer_email, $phone, $requirements_data, $amount_paid);
+                            
+                            if ($stmt->execute()) {
+                                if (empty($customer_email)) {
+                                    $customer_email = 'user+' . $reference . '@escostores.com';
+                                }
+                                echo "<script>window.location.href='payment_redirect.php?ref=" . rawurlencode($reference) . "&amount=" . intval($amount_paid * 100) . "&email=" . rawurlencode($customer_email) . "&phone=" . rawurlencode($phone) . "&type=service';</script>";
+                                exit;
+                            } else {
+                                $error_message = "Failed to save order. Please try again.";
+                                error_log("Failed to execute service order insert (retry): " . $stmt->error);
+                            }
+                        } else {
+                            $error_message = "Failed to save order. Please try again.";
+                            error_log("Failed to execute service order insert: " . $stmt->error);
+                        }
                     }
                     $stmt->close();
                 } else {
@@ -148,11 +222,24 @@ $services_result = mysqli_query($conn, $services_query);
 
 <style>
     .service-card {
-        transition: all 0.2s ease;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     }
     
     .service-card:hover {
-        transform: translateY(-4px);
+        transform: translateY(-2px);
+    }
+    
+    .service-card:active {
+        transform: translateY(0);
+    }
+    
+    /* Professional card styling */
+    .service-card {
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+    }
+    
+    .service-card:hover {
+        box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3), 0 10px 10px -5px rgba(0, 0, 0, 0.2);
     }
     
     .badge-popular {
@@ -161,6 +248,17 @@ $services_result = mysqli_query($conn, $services_query);
     
     .modal-backdrop {
         backdrop-filter: blur(8px);
+    }
+    
+    /* Mobile optimizations for service cards */
+    @media (max-width: 640px) {
+        .service-card {
+            min-height: auto;
+        }
+        
+        .service-card button {
+            min-height: 44px;
+        }
     }
     
     /* Force all labels to be white - override tech.css */
@@ -186,6 +284,35 @@ $services_result = mysqli_query($conn, $services_query);
     select option:hover {
         background-color: rgb(71, 85, 105) !important;
         color: #ffffff !important;
+    }
+    
+    /* Mobile-optimized modal styles */
+    @media (max-width: 640px) {
+        #serviceModal .modal-backdrop {
+            padding: 0.5rem;
+        }
+        
+        #serviceModal button {
+            min-height: 44px; /* Better touch target */
+        }
+        
+        /* Ensure packages are scrollable on small screens */
+        #modalContent {
+            max-height: calc(95vh - 100px);
+        }
+    }
+    
+    /* Touch-friendly buttons */
+    .touch-manipulation {
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+    }
+    
+    /* Compact package card on mobile */
+    @media (max-width: 640px) {
+        #modalContent > div > div {
+            padding: 0.75rem;
+        }
     }
 </style>
 
@@ -222,68 +349,71 @@ $services_result = mysqli_query($conn, $services_query);
         <?php endif; ?>
 
         <!-- Services Grid -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 max-w-7xl mx-auto">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5 max-w-7xl mx-auto">
             <?php while ($service = mysqli_fetch_assoc($services_result)): ?>
-                <div class="service-card group relative bg-gradient-to-br from-white/10 to-white/5 backdrop-blur-xl border border-white/20 rounded-2xl overflow-hidden hover:border-white/40 hover:shadow-xl">
+                <div class="service-card group relative bg-gradient-to-br from-slate-800/90 to-slate-900/90 backdrop-blur-sm border border-slate-700/50 rounded-xl overflow-hidden hover:border-slate-600/70 hover:shadow-2xl transition-all duration-300 flex flex-col">
                     <!-- Popular Badge -->
                     <?php if($service['package_count'] > 3): ?>
-                    <div class="absolute top-4 right-4 z-10">
-                        <span class="badge-popular text-white text-xs font-bold px-3 py-1 rounded-full shadow-lg">
-                            <i class="fas fa-fire mr-1"></i>Popular
+                    <div class="absolute top-3 right-3 z-10">
+                        <span class="bg-gradient-to-r from-orange-500 to-red-500 text-white text-xs font-semibold px-2.5 py-1 rounded-md shadow-md">
+                            Popular
                         </span>
                     </div>
                     <?php endif; ?>
                     
-                    <!-- Service Icon -->
-                    <div class="relative p-8 pb-6">
-                        <div class="w-20 h-20 rounded-2xl flex items-center justify-center mx-auto mb-4 transform group-hover:scale-110 transition-transform duration-300 shadow-xl" style="background: linear-gradient(135deg, <?= $service['service_color'] ?? '#3b82f6' ?>, <?= $service['service_color'] ?? '#3b82f6' ?>cc);">
-                            <i class="<?= $service['service_icon'] ?? 'fas fa-star' ?> text-white text-3xl"></i>
+                    <!-- Service Icon & Header -->
+                    <div class="relative p-5 sm:p-6 pb-4">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-xl flex items-center justify-center flex-shrink-0 shadow-lg" style="background: linear-gradient(135deg, <?= $service['service_color'] ?? '#3b82f6' ?>, <?= $service['service_color'] ?? '#3b82f6' ?>dd);">
+                                <i class="<?= $service['service_icon'] ?? 'fas fa-star' ?> text-white text-xl sm:text-2xl"></i>
+                            </div>
+                            
+                            <!-- Price Range -->
+                            <?php if($service['min_price']): ?>
+                            <div class="text-right">
+                                <div class="text-green-400 font-bold text-lg sm:text-xl">GHS <?= number_format($service['min_price'], 2) ?></div>
+                                <span class="text-gray-400 text-xs">from</span>
+                            </div>
+                            <?php endif; ?>
                         </div>
                         
                         <!-- Service Name -->
-                        <h3 class="text-2xl font-bold text-white mb-2 text-center"><?= htmlspecialchars($service['service_name'] ?? '') ?></h3>
+                        <h3 class="text-lg sm:text-xl font-bold text-white mb-2 leading-tight"><?= htmlspecialchars($service['service_name'] ?? '') ?></h3>
                         
-                        <!-- Price Range -->
-                        <?php if($service['min_price']): ?>
-                        <div class="text-center mb-3">
-                            <span class="text-gray-400 text-sm">Starting from</span>
-                            <div class="text-green-400 font-bold text-xl">GHS <?= number_format($service['min_price'], 2) ?></div>
+                        <!-- Package Count -->
+                        <div class="flex items-center text-xs sm:text-sm text-gray-400">
+                            <i class="fas fa-layer-group mr-1.5 text-blue-400"></i>
+                            <span><?= $service['package_count'] ?? 0 ?> <?= ($service['package_count'] ?? 0) == 1 ? 'plan' : 'plans' ?> available</span>
                         </div>
-                        <?php endif; ?>
                     </div>
                     
                     <!-- Service Description -->
-                    <div class="px-8 pb-6">
-                        <p class="text-gray-300 text-center text-sm leading-relaxed line-clamp-3">
-                            <?= htmlspecialchars($service['service_description'] ?? 'Premium subscription service') ?>
+                    <?php if(!empty($service['service_description'])): ?>
+                    <div class="px-5 sm:px-6 pb-4 flex-1">
+                        <p class="text-gray-400 text-xs sm:text-sm leading-relaxed line-clamp-2">
+                            <?= htmlspecialchars($service['service_description']) ?>
                         </p>
                     </div>
+                    <?php endif; ?>
                     
                     <!-- Features List -->
-                    <div class="px-8 pb-6 space-y-2">
-                            <div class="flex items-center text-sm text-gray-300">
-                            <i class="fas fa-check-circle text-green-400 mr-2 text-xs"></i>
-                            <span><?= $service['package_count'] ?? 0 ?> plans available</span>
-                            </div>
-                            <div class="flex items-center text-sm text-gray-300">
-                            <i class="fas fa-bolt text-yellow-400 mr-2 text-xs"></i>
+                    <div class="px-5 sm:px-6 pb-4 space-y-1.5">
+                        <div class="flex items-center text-xs text-gray-400">
+                            <i class="fas fa-check-circle text-green-400 mr-2 w-3"></i>
                             <span>Instant activation</span>
-                            </div>
-                            <div class="flex items-center text-sm text-gray-300">
-                            <i class="fas fa-shield-alt text-blue-400 mr-2 text-xs"></i>
-                            <span>Secure payment</span>
-                            </div>
                         </div>
-                        
-                    <!-- CTA Button -->
-                    <div class="px-6 pb-6">
-                        <button onclick="openServiceModal(<?= $service['id'] ?>, '<?= addslashes(htmlspecialchars($service['service_name'] ?? '')) ?>', '<?= $service['service_color'] ?? '#3b82f6' ?>')" class="block w-full py-3.5 px-6 rounded-2xl font-bold text-center transition-all duration-300 transform hover:scale-105 text-white shadow-lg hover:shadow-xl" style="background: linear-gradient(135deg, <?= $service['service_color'] ?? '#3b82f6' ?>, <?= $service['service_color'] ?? '#3b82f6' ?>dd);">
-                            <i class="fas fa-shopping-cart mr-2"></i>View Plans
-                        </button>
+                        <div class="flex items-center text-xs text-gray-400">
+                            <i class="fas fa-shield-alt text-blue-400 mr-2 w-3"></i>
+                            <span>Secure payment</span>
+                        </div>
                     </div>
                     
-                    <!-- Shine Effect -->
-                    <div class="absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
+                    <!-- CTA Button -->
+                    <div class="px-5 sm:px-6 pb-5 sm:pb-6 pt-2">
+                        <button onclick="openServiceModal(<?= $service['id'] ?>, '<?= addslashes(htmlspecialchars($service['service_name'] ?? '')) ?>', '<?= $service['service_color'] ?? '#3b82f6' ?>')" class="block w-full py-2.5 sm:py-3 px-4 rounded-lg font-semibold text-sm sm:text-base text-center transition-all duration-200 text-white shadow-md hover:shadow-lg active:scale-[0.98] touch-manipulation" style="background: linear-gradient(135deg, <?= $service['service_color'] ?? '#3b82f6' ?>, <?= $service['service_color'] ?? '#3b82f6' ?>dd);">
+                            <i class="fas fa-arrow-right mr-2"></i>View Plans
+                        </button>
+                    </div>
                 </div>
             <?php endwhile; ?>
         </div>
@@ -322,23 +452,22 @@ $services_result = mysqli_query($conn, $services_query);
 
 <!-- Service Modal -->
 <div id="serviceModal" class="fixed inset-0 bg-black/70 modal-backdrop z-50 hidden">
-    <div class="flex items-center justify-center min-h-screen p-4">
-        <div class="bg-gradient-to-br from-gray-900/95 to-gray-800/95 backdrop-blur-2xl border border-white/20 rounded-3xl p-8 max-w-4xl w-full max-h-[90vh] overflow-y-auto shadow-2xl">
-            <div class="flex justify-between items-center mb-8">
+    <div class="flex items-center justify-center min-h-screen p-2 sm:p-4">
+        <div class="bg-gradient-to-br from-gray-900/95 to-gray-800/95 backdrop-blur-2xl border border-white/20 rounded-xl sm:rounded-2xl p-4 sm:p-6 max-w-2xl w-full max-h-[95vh] overflow-y-auto shadow-2xl">
+            <div class="flex justify-between items-center mb-4 sm:mb-6">
                 <div>
-                    <h3 id="modalServiceName" class="text-3xl font-bold text-white mb-2"></h3>
-                    <p class="text-gray-400">Choose your perfect plan</p>
+                    <h3 id="modalServiceName" class="text-xl sm:text-2xl font-bold text-white"></h3>
                 </div>
-                <button onclick="closeServiceModal()" class="text-gray-400 hover:text-white text-3xl transition-colors p-2">
+                <button onclick="closeServiceModal()" class="text-gray-400 hover:text-white text-2xl sm:text-3xl transition-colors p-1 sm:p-2 flex-shrink-0">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
             
-            <div id="modalContent" class="space-y-4">
+            <div id="modalContent" class="space-y-3">
                 <!-- Loading spinner -->
-                <div class="text-center py-12">
-                    <div class="inline-block animate-spin rounded-full h-12 w-12 border-4 border-blue-500 border-t-transparent"></div>
-                    <p class="text-gray-400 mt-4">Loading packages...</p>
+                <div class="text-center py-8 sm:py-12">
+                    <div class="inline-block animate-spin rounded-full h-8 w-8 sm:h-12 sm:w-12 border-4 border-blue-500 border-t-transparent"></div>
+                    <p class="text-gray-400 mt-3 text-sm sm:text-base">Loading packages...</p>
                 </div>
             </div>
         </div>
@@ -352,15 +481,31 @@ let currentServiceColor = '#3b82f6';
 
 function openServiceModal(serviceId, serviceName, serviceColor) {
     currentServiceColor = serviceColor;
-    document.getElementById('modalServiceName').textContent = serviceName;
-    document.getElementById('serviceModal').classList.remove('hidden');
+    
+    // Check if modal elements exist before accessing them
+    const modalServiceName = document.getElementById('modalServiceName');
+    const serviceModal = document.getElementById('serviceModal');
+    
+    if (!modalServiceName || !serviceModal) {
+        console.error('Modal elements not found. Make sure the DOM is fully loaded.');
+        return;
+    }
+    
+    modalServiceName.textContent = serviceName;
+    serviceModal.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
     
     // Show loading state
-    document.getElementById('modalContent').innerHTML = `
-        <div class="text-center py-12">
-            <div class="inline-block animate-spin rounded-full h-12 w-12 border-4 border-blue-500 border-t-transparent"></div>
-            <p class="text-gray-400 mt-4">Loading packages...</p>
+    const modalContent = document.getElementById('modalContent');
+    if (!modalContent) {
+        console.error('Modal content element not found.');
+        return;
+    }
+    
+    modalContent.innerHTML = `
+        <div class="text-center py-8 sm:py-12">
+            <div class="inline-block animate-spin rounded-full h-8 w-8 sm:h-12 sm:w-12 border-4 border-blue-500 border-t-transparent"></div>
+            <p class="text-gray-400 mt-3 text-sm sm:text-base">Loading packages...</p>
         </div>
     `;
     
@@ -374,63 +519,78 @@ function openServiceModal(serviceId, serviceName, serviceColor) {
     })
     .then(response => response.json())
     .then(data => {
+        const modalContent = document.getElementById('modalContent');
+        if (!modalContent) {
+            console.error('Modal content element not found.');
+            return;
+        }
+        
         if (data.success && data.packages.length > 0) {
-            let content = '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">';
+            let content = '<div class="space-y-2.5 sm:space-y-3">';
             data.packages.forEach((package, index) => {
                 const isPopular = index === Math.floor(data.packages.length / 2);
                 content += `
-                    <div class="relative bg-gradient-to-br from-white/10 to-white/5 border ${isPopular ? 'border-yellow-500/50 ring-2 ring-yellow-500/30' : 'border-white/20'} rounded-2xl p-6 hover:border-white/40 transition-all duration-300 group hover:transform hover:scale-105">
-                        ${isPopular ? '<div class="absolute -top-3 left-1/2 transform -translate-x-1/2"><span class="bg-gradient-to-r from-yellow-500 to-orange-500 text-white text-xs font-bold px-4 py-1 rounded-full shadow-lg"><i class="fas fa-crown mr-1"></i>Best Value</span></div>' : ''}
+                    <div class="relative bg-gradient-to-br from-white/10 to-white/5 border ${isPopular ? 'border-yellow-500/50' : 'border-white/20'} rounded-lg sm:rounded-xl p-3 sm:p-4 transition-all duration-200 active:bg-white/15">
+                        ${isPopular ? '<div class="absolute -top-2 left-1/2 transform -translate-x-1/2"><span class="bg-gradient-to-r from-yellow-500 to-orange-500 text-white text-xs font-bold px-2.5 py-0.5 rounded-full shadow-md"><i class="fas fa-crown text-xs mr-1"></i>Popular</span></div>' : ''}
                         
-                        <div class="mb-4">
-                            <h4 class="text-white font-bold text-xl mb-2">${package.package_name}</h4>
-                            <p class="text-gray-400 text-sm">${package.package_description || 'Premium package'}</p>
+                        <div class="flex items-start justify-between mb-2.5 sm:mb-3">
+                            <div class="flex-1 min-w-0 pr-2">
+                                <h4 class="text-white font-bold text-base sm:text-lg mb-0.5 truncate">${package.package_name}</h4>
+                                ${package.duration ? `<p class="text-gray-400 text-xs sm:text-sm">${package.duration}</p>` : ''}
                             </div>
-                        
-                        <div class="mb-4">
-                            <div class="flex items-baseline">
-                                <span class="text-green-400 font-extrabold text-4xl">GHS ${parseFloat(package.price).toFixed(2)}</span>
-                                ${package.duration ? `<span class="text-gray-400 ml-2">/ ${package.duration}</span>` : ''}
+                            <div class="flex-shrink-0 text-right">
+                                <div class="flex items-baseline">
+                                    <span class="text-green-400 font-bold text-xl sm:text-2xl">GHS ${parseFloat(package.price).toFixed(2)}</span>
+                                </div>
                             </div>
                         </div>
                         
                         ${package.requirements ? `
-                            <div class="bg-yellow-500/10 border border-yellow-500/30 rounded-xl p-3 mb-4">
-                                <p class="text-yellow-400 text-xs"><i class="fas fa-info-circle mr-1"></i><strong>Requirements:</strong> ${package.requirements}</p>
+                            <div class="bg-yellow-500/10 border border-yellow-500/30 rounded-md p-2 mb-2.5 sm:mb-3">
+                                <p class="text-yellow-400 text-xs leading-tight"><i class="fas fa-info-circle mr-1"></i><strong>Note:</strong> ${package.requirements}</p>
                             </div>
                         ` : ''}
                         
-                        <button onclick='selectPackage(${serviceId}, ${package.id}, "${package.package_name.replace(/'/g, "\\\'")}", ${package.price}, "${(package.requirements || '').replace(/'/g, "\\\'")}")' class="w-full bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white py-3.5 px-6 rounded-xl font-bold transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-105">
-                            <i class="fas fa-shopping-cart mr-2"></i>Select Plan
+                        <button onclick='selectPackage(${serviceId}, ${package.id}, "${package.package_name.replace(/'/g, "\\\'")}", ${package.price}, "${(package.requirements || '').replace(/'/g, "\\\'")}")' class="w-full bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 active:from-blue-700 active:to-blue-800 text-white py-2.5 sm:py-3 px-4 rounded-lg font-semibold text-sm sm:text-base transition-all duration-200 shadow-md active:shadow-lg touch-manipulation">
+                            <i class="fas fa-shopping-cart mr-1.5"></i>Select
                         </button>
                     </div>
                 `;
             });
             content += '</div>';
-            document.getElementById('modalContent').innerHTML = content;
+            modalContent.innerHTML = content;
         } else {
-            document.getElementById('modalContent').innerHTML = `
-                <div class="text-center py-12">
-                    <i class="fas fa-box-open text-gray-500 text-6xl mb-4"></i>
-                    <p class="text-gray-400 text-lg">No packages available for this service yet.</p>
-                </div>
-            `;
+            const modalContent = document.getElementById('modalContent');
+            if (modalContent) {
+                modalContent.innerHTML = `
+                    <div class="text-center py-8 sm:py-12">
+                        <i class="fas fa-box-open text-gray-500 text-4xl sm:text-6xl mb-3 sm:mb-4"></i>
+                        <p class="text-gray-400 text-sm sm:text-base">No packages available for this service yet.</p>
+                    </div>
+                `;
+            }
         }
     })
     .catch(error => {
         console.error('Error loading packages:', error);
-        document.getElementById('modalContent').innerHTML = `
-            <div class="text-center py-12">
-                <i class="fas fa-exclamation-triangle text-red-500 text-6xl mb-4"></i>
-                <p class="text-red-400 text-lg">Error loading packages. Please try again.</p>
-            </div>
-        `;
+        const modalContent = document.getElementById('modalContent');
+        if (modalContent) {
+            modalContent.innerHTML = `
+                <div class="text-center py-8 sm:py-12">
+                    <i class="fas fa-exclamation-triangle text-red-500 text-4xl sm:text-6xl mb-3 sm:mb-4"></i>
+                    <p class="text-red-400 text-sm sm:text-base">Error loading packages. Please try again.</p>
+                </div>
+            `;
+        }
     });
 }
 
 function closeServiceModal() {
-    document.getElementById('serviceModal').classList.add('hidden');
-    document.body.style.overflow = '';
+    const serviceModal = document.getElementById('serviceModal');
+    if (serviceModal) {
+        serviceModal.classList.add('hidden');
+        document.body.style.overflow = '';
+    }
 }
 
 function selectPackage(serviceId, packageId, packageName, price, requirements) {
@@ -439,7 +599,8 @@ function selectPackage(serviceId, packageId, packageName, price, requirements) {
 }
 
 function showOrderForm(serviceId, packageId, packageName, price, requirements) {
-    const reference = 'SRV' + Date.now().toString().substr(-8);
+    // Generate a more unique reference using timestamp and random
+    const reference = 'SRV' + Date.now() + Math.floor(Math.random() * 10000);
     
     const formHtml = `
         <div class="fixed inset-0 bg-black/70 modal-backdrop z-50 flex items-center justify-center p-4">

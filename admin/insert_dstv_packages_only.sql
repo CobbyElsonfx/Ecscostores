@@ -35,3 +35,9 @@ SELECT
     AVG(price) as avg_price
 FROM `dstv_packages`;
 
+
+
+
+
+
+

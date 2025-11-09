@@ -213,18 +213,29 @@ if ($ok) {
     }
     
     // Check if this is a subscription order (independent check)
-    $sub_stmt = $conn->prepare("SELECT * FROM subscription_orders WHERE order_reference = ? AND status = 'pending'");
+    error_log("Paystack callback: Checking for subscription order with reference: $reference");
+    $sub_stmt = $conn->prepare("SELECT * FROM subscription_orders WHERE order_reference = ?");
     $sub_stmt->bind_param("s", $reference);
     $sub_stmt->execute();
     $sub_result = $sub_stmt->get_result();
     
     if ($sub_order = $sub_result->fetch_assoc()) {
-        // SECURITY: Check if already paid to prevent duplicates
-        if ($sub_order['status'] === 'paid') {
-            error_log("Paystack callback: Subscription order $reference already paid - preventing duplicate");
+            error_log("Paystack callback: Found subscription order $reference with status: {$sub_order['status']}");
+            // SECURITY: Check if already paid/completed to prevent duplicates
+            if ($sub_order['status'] === 'paid' || $sub_order['status'] === 'completed') {
+                error_log("Paystack callback: Subscription order $reference already paid/completed - preventing duplicate");
+                header('Location: subscription_success.php?ref=' . urlencode($reference));
+                exit;
+            }
+        
+        // Only process if status is pending
+        if ($sub_order['status'] !== 'pending') {
+            error_log("Paystack callback: Subscription order $reference has status '{$sub_order['status']}' - skipping");
             header('Location: subscription_success.php?ref=' . urlencode($reference));
             exit;
         }
+        
+        error_log("Paystack callback: Processing subscription order $reference with pending status");
         
         // SECURITY: Use transaction
         $conn->begin_transaction();
@@ -237,29 +248,62 @@ if ($ok) {
             $checkOrder = $checkResult->fetch_assoc();
             $checkStmt->close();
             
-            if ($checkOrder && $checkOrder['status'] === 'paid') {
+            if ($checkOrder && ($checkOrder['status'] === 'paid' || $checkOrder['status'] === 'completed')) {
                 $conn->rollback();
-                error_log("Paystack callback: Subscription order $reference already paid (race condition) - preventing duplicate");
+                error_log("Paystack callback: Subscription order $reference already paid/completed (race condition) - preventing duplicate");
                 header('Location: subscription_success.php?ref=' . urlencode($reference));
                 exit;
             }
             
             // This is a subscription order - update its status
-            $update_sub_stmt = $conn->prepare("UPDATE subscription_orders SET status = 'paid', payment_reference = ?, updated_at = NOW() WHERE order_reference = ? AND status != 'paid'");
-            $update_sub_stmt->bind_param("ss", $reference, $reference);
+            // Try different status values in order of preference
+            // subscription_orders ENUM: 'pending','paid','processing','completed','failed','cancelled'
+            $statusValues = ['paid', 'completed', 'processing'];
+            $updateSuccess = false;
+            $lastError = '';
             
-            if ($update_sub_stmt->execute()) {
-                $conn->commit();
-                error_log("Subscription order updated successfully: $reference");
+            foreach ($statusValues as $statusValue) {
+                $update_sub_stmt = $conn->prepare("UPDATE subscription_orders SET status = ?, payment_reference = ?, updated_at = NOW() WHERE order_reference = ? AND status = 'pending'");
+                $update_sub_stmt->bind_param("sss", $statusValue, $reference, $reference);
+                
+                if ($update_sub_stmt->execute()) {
+                    $conn->commit();
+                    error_log("Subscription order updated successfully with status '$statusValue': $reference");
+                    $updateSuccess = true;
+                    $update_sub_stmt->close();
+                    break;
+                } else {
+                    $lastError = $update_sub_stmt->error;
+                    $update_sub_stmt->close();
+                    
+                    // If it's a status column issue, try next value
+                    if (strpos($lastError, 'status') !== false || strpos($lastError, 'Data truncated') !== false) {
+                        error_log("Subscription order status '$statusValue' not allowed for reference $reference, trying next value...");
+                        continue;
+                    } else {
+                        // If it's a different error (not status-related), break and handle
+                        error_log("Subscription order update failed with non-status error: $lastError");
+                        break;
+                    }
+                }
+            }
+            
+            if ($updateSuccess) {
+                // Send payment confirmation notification to customer
+                require_once 'app/classes/SubscriptionNotificationManager.php';
+                $notificationManager = new SubscriptionNotificationManager($conn);
+                $amountGHS = $amountPaid / 100;
+                $orderId = $checkOrder['id'] ?? $sub_order['id'];
+                $notificationManager->sendPaymentConfirmation($orderId, $amountGHS, $reference);
+                
                 header('Location: subscription_success.php?ref=' . urlencode($reference));
                 exit;
             } else {
                 $conn->rollback();
-                error_log("Error updating subscription order: " . $update_sub_stmt->error);
+                error_log("Error updating subscription order: All status values failed. Last error: $lastError");
                 header('Location: services.php?payment=error');
                 exit;
             }
-            $update_sub_stmt->close();
         } catch (Exception $e) {
             $conn->rollback();
             error_log("Paystack callback: Error updating subscription order: " . $e->getMessage());
@@ -276,12 +320,12 @@ if ($ok) {
     $service_result = $service_stmt->get_result();
     
     if ($service_order = $service_result->fetch_assoc()) {
-        // SECURITY: Check if already paid to prevent duplicates
-        if ($service_order['status'] === 'paid') {
-            error_log("Paystack callback: Service order $reference already paid - preventing duplicate");
-            header('Location: subscription_success.php?ref=' . urlencode($reference));
-            exit;
-        }
+            // SECURITY: Check if already paid/completed to prevent duplicates
+            if ($service_order['status'] === 'paid' || $service_order['status'] === 'completed') {
+                error_log("Paystack callback: Service order $reference already paid/completed - preventing duplicate");
+                header('Location: subscription_success.php?ref=' . urlencode($reference));
+                exit;
+            }
         
         // SECURITY: Use transaction
         $conn->begin_transaction();
@@ -294,29 +338,62 @@ if ($ok) {
             $checkOrder = $checkResult->fetch_assoc();
             $checkStmt->close();
             
-            if ($checkOrder && $checkOrder['status'] === 'paid') {
+            if ($checkOrder && ($checkOrder['status'] === 'paid' || $checkOrder['status'] === 'completed')) {
                 $conn->rollback();
-                error_log("Paystack callback: Service order $reference already paid (race condition) - preventing duplicate");
+                error_log("Paystack callback: Service order $reference already paid/completed (race condition) - preventing duplicate");
                 header('Location: subscription_success.php?ref=' . urlencode($reference));
                 exit;
             }
             
             // This is a service order - update its status
-            $update_service_stmt = $conn->prepare("UPDATE service_orders SET status = 'paid', payment_reference = ?, updated_at = NOW() WHERE order_reference = ? AND status != 'paid'");
-            $update_service_stmt->bind_param("ss", $reference, $reference);
+            // Try different status values in order of preference
+            // service_orders ENUM: 'pending','processing','completed','failed','cancelled'
+            $statusValues = ['completed', 'processing'];
+            $updateSuccess = false;
+            $lastError = '';
             
-            if ($update_service_stmt->execute()) {
-                $conn->commit();
-                error_log("Service order updated successfully: $reference");
+            foreach ($statusValues as $statusValue) {
+                $update_service_stmt = $conn->prepare("UPDATE service_orders SET status = ?, payment_reference = ?, updated_at = NOW() WHERE order_reference = ? AND status = 'pending'");
+                $update_service_stmt->bind_param("sss", $statusValue, $reference, $reference);
+                
+                if ($update_service_stmt->execute()) {
+                    $conn->commit();
+                    error_log("Service order updated successfully with status '$statusValue': $reference");
+                    $updateSuccess = true;
+                    $update_service_stmt->close();
+                    break;
+                } else {
+                    $lastError = $update_service_stmt->error;
+                    $update_service_stmt->close();
+                    
+                    // If it's a status column issue, try next value
+                    if (strpos($lastError, 'status') !== false || strpos($lastError, 'Data truncated') !== false) {
+                        error_log("Service order status '$statusValue' not allowed for reference $reference, trying next value...");
+                        continue;
+                    } else {
+                        // If it's a different error (not status-related), break and handle
+                        error_log("Service order update failed with non-status error: $lastError");
+                        break;
+                    }
+                }
+            }
+            
+            if ($updateSuccess) {
+                // Send payment confirmation notification to customer
+                require_once 'app/classes/SubscriptionNotificationManager.php';
+                $notificationManager = new SubscriptionNotificationManager($conn);
+                $amountGHS = $amountPaid / 100;
+                $orderId = $checkOrder['id'] ?? $service_order['id'];
+                $notificationManager->sendPaymentConfirmation($orderId, $amountGHS, $reference);
+                
                 header('Location: subscription_success.php?ref=' . urlencode($reference));
                 exit;
             } else {
                 $conn->rollback();
-                error_log("Error updating service order: " . $update_service_stmt->error);
+                error_log("Error updating service order: All status values failed. Last error: $lastError");
                 header('Location: services.php?payment=error');
                 exit;
             }
-            $update_service_stmt->close();
         } catch (Exception $e) {
             $conn->rollback();
             error_log("Paystack callback: Error updating service order: " . $e->getMessage());
@@ -572,11 +649,55 @@ if ($ok) {
             exit;
         }
     }
+    // If we reach here and payment was successful but no order type matched, log it
+    if ($ok) {
+        error_log("Paystack callback: Payment successful ($reference) but no matching order found in any table. Checking subscription_orders...");
+        
+        // Double-check subscription_orders without status filter
+        $final_check = $conn->prepare("SELECT id, order_reference, status FROM subscription_orders WHERE order_reference = ?");
+        $final_check->bind_param("s", $reference);
+        $final_check->execute();
+        $final_result = $final_check->get_result();
+        
+        if ($final_order = $final_result->fetch_assoc()) {
+            error_log("Paystack callback: Found subscription order {$reference} with status: {$final_order['status']}");
+            // If already completed or paid, redirect to success
+            if ($final_order['status'] === 'paid' || $final_order['status'] === 'completed') {
+                header('Location: subscription_success.php?ref=' . urlencode($reference));
+                exit;
+            }
+            // Otherwise, redirect to error since we couldn't update it
+            error_log("Paystack callback: Subscription order found but status is '{$final_order['status']}' - cannot update");
+            header('Location: services.php?payment=error');
+            exit;
+        }
+        
+        // Check service_orders too
+        $final_check = $conn->prepare("SELECT id, order_reference, status FROM service_orders WHERE order_reference = ?");
+        $final_check->bind_param("s", $reference);
+        $final_check->execute();
+        $final_result = $final_check->get_result();
+        
+        if ($final_order = $final_result->fetch_assoc()) {
+            error_log("Paystack callback: Found service order {$reference} with status: {$final_order['status']}");
+            // If already completed or paid, redirect to success
+            if ($final_order['status'] === 'paid' || $final_order['status'] === 'completed') {
+                header('Location: subscription_success.php?ref=' . urlencode($reference));
+                exit;
+            }
+            // Otherwise, redirect to error
+            error_log("Paystack callback: Service order found but status is '{$final_order['status']}' - cannot update");
+            header('Location: services.php?payment=error');
+            exit;
+        }
+        
+        error_log("Paystack callback: Payment successful but no order found for reference: $reference");
+    }
 }
 
 // If we reach here, payment was not successful or user not found
 // Redirect to dashboard with error message
-header('Location: user_index.php?topup=failed&reference=' . urlencode($reference));
+header('Location: services.php?payment=error');
 exit;
 
 

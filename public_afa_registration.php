@@ -22,6 +22,7 @@ if ($afa_fee <= 0) {
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_afa_registration']) && $afa_fee > 0) {
     $fullname = trim($_POST['fullname']);
     $phone_number = trim($_POST['phone_number']);
+    $email = trim($_POST['email']);
     $residence = trim($_POST['residence']);
     $region = trim($_POST['region']);
     $occupation = trim($_POST['occupation']);
@@ -41,6 +42,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_afa_registratio
         $errors[] = "Invalid phone number format";
     }
     
+    if (empty($email)) {
+        $errors[] = "Email address is required";
+    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $errors[] = "Invalid email address format";
+    }
     
     if (empty($residence)) {
         $errors[] = "Residence is required";
@@ -67,8 +73,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit_afa_registratio
         $payment_reference = 'PUBLIC-AFA-' . time() . '-' . rand(1000, 9999);
         
         // Insert into dedicated public AFA registrations table
-        $stmt = $conn->prepare("INSERT INTO public_afa_registrations (fullname, phone_number, residence, region, occupation, id_number, id_type, fee_amount, payment_status, payment_reference, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'pending')");
-        $stmt->bind_param("sssssssds", $fullname, $phone_number, $residence, $region, $occupation, $id_number, $id_type, $afa_fee, $payment_reference);
+        $stmt = $conn->prepare("INSERT INTO public_afa_registrations (fullname, phone_number, email, residence, region, occupation, id_number, id_type, fee_amount, payment_status, payment_reference, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'pending')");
+        $stmt->bind_param("ssssssssds", $fullname, $phone_number, $email, $residence, $region, $occupation, $id_number, $id_type, $afa_fee, $payment_reference);
         
         if ($stmt->execute()) {
             $registration_id = $conn->insert_id;
@@ -169,6 +175,13 @@ $page_title = 'AFA Registration';
                             </div>
                         </div>
 
+                        <div>
+                            <label for="email" class="block text-sm font-medium text-white mb-2">Email Address *</label>
+                            <input type="email" id="email" name="email" required 
+                                   class="w-full px-4 py-3 bg-white/5 backdrop-blur-sm text-white rounded-lg placeholder-gray-400"
+                                   placeholder="e.g., yourname@example.com"
+                                   value="<?php echo isset($_POST['email']) ? htmlspecialchars($_POST['email']) : ''; ?>">
+                        </div>
 
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div>

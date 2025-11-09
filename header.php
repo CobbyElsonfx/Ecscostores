@@ -326,16 +326,16 @@ m
                         $stmt->close();
                     }
                     
-                    // Prefer group link, fallback to contact number
-                    if (!empty($whatsapp_group_link)) {
-                        $whatsapp_link = $whatsapp_group_link;
-                    } elseif (!empty($whatsapp_contact)) {
+                    // Prefer support contact number for direct chat
+                    if (!empty($whatsapp_contact)) {
                         // Format phone number for WhatsApp link
                         $phone = preg_replace('/[^0-9+]/', '', $whatsapp_contact);
                         if (strpos($phone, '+') === 0) {
                             $phone = substr($phone, 1);
                         }
                         $whatsapp_link = 'https://wa.me/' . $phone;
+                    } elseif (!empty($whatsapp_group_link)) {
+                        $whatsapp_link = $whatsapp_group_link;
                     }
                     ?>
                     <a href="<?= htmlspecialchars($whatsapp_link) ?>" target="_blank" class="relative px-2 py-2 text-slate-300 hover:text-blue-400 font-medium smooth-transition">
@@ -415,16 +415,16 @@ m
                         $stmt_mobile->close();
                     }
                     
-                    // Prefer group link, fallback to contact number
-                    if (!empty($whatsapp_group_link_mobile)) {
-                        $whatsapp_link_mobile = $whatsapp_group_link_mobile;
-                    } elseif (!empty($whatsapp_contact_mobile)) {
+                    // Prefer support contact number for direct chat
+                    if (!empty($whatsapp_contact_mobile)) {
                         // Format phone number for WhatsApp link
                         $phone_mobile = preg_replace('/[^0-9+]/', '', $whatsapp_contact_mobile);
                         if (strpos($phone_mobile, '+') === 0) {
                             $phone_mobile = substr($phone_mobile, 1);
                         }
                         $whatsapp_link_mobile = 'https://wa.me/' . $phone_mobile;
+                    } elseif (!empty($whatsapp_group_link_mobile)) {
+                        $whatsapp_link_mobile = $whatsapp_group_link_mobile;
                     }
                     ?>
                     <a href="<?= htmlspecialchars($whatsapp_link_mobile) ?>" target="_blank" class="flex items-center text-slate-300 hover:text-blue-400 font-medium transition-colors">

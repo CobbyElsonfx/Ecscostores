@@ -111,12 +111,18 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(event.request)
         .then((response) => {
-          // Only cache successful responses
-          if (response.status === 200 && response.type === 'basic') {
+          // Only cache successful responses with cacheable URLs
+          const requestUrl = new URL(event.request.url);
+          const isCacheable = requestUrl.protocol === 'http:' || requestUrl.protocol === 'https:';
+          
+          if (response.status === 200 && response.type === 'basic' && isCacheable) {
             const responseClone = response.clone();
             caches.open(RUNTIME_CACHE)
               .then((cache) => {
-                cache.put(event.request, responseClone);
+                cache.put(event.request, responseClone).catch((error) => {
+                  // Silently fail if caching fails
+                  console.warn('[Service Worker] Failed to cache request:', event.request.url, error.message);
+                });
               });
           }
           return response;
@@ -155,12 +161,21 @@ self.addEventListener('fetch', (event) => {
               return response;
             }
             
-            // Cache the response
-            const responseToCache = response.clone();
-            caches.open(RUNTIME_CACHE)
-              .then((cache) => {
-                cache.put(event.request, responseToCache);
-              });
+            // Check if request URL is cacheable (must be http/https, not chrome-extension://, etc.)
+            const requestUrl = new URL(event.request.url);
+            const isCacheable = requestUrl.protocol === 'http:' || requestUrl.protocol === 'https:';
+            
+            if (isCacheable) {
+              // Cache the response
+              const responseToCache = response.clone();
+              caches.open(RUNTIME_CACHE)
+                .then((cache) => {
+                  cache.put(event.request, responseToCache).catch((error) => {
+                    // Silently fail if caching fails (e.g., chrome-extension URLs)
+                    console.warn('[Service Worker] Failed to cache request:', event.request.url, error.message);
+                  });
+                });
+            }
             
             return response;
           })

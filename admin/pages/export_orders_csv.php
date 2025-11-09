@@ -1,6 +1,6 @@
 <?php
-// Clear any output buffer to prevent JSON corruption
-if (ob_get_level()) {
+// Clear ALL output buffers to prevent corruption
+while (ob_get_level()) {
     ob_end_clean();
 }
 
@@ -9,8 +9,18 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+// Suppress any output from included files
+ob_start();
+
 require_once '../../config.php';
 require_once '../../app/classes/AdminAuth.php';
+
+// Clear any output from config.php
+ob_end_clean();
+
+// Include PhpSpreadsheet
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 $adminAuth = new AdminAuth($conn);
 
@@ -52,9 +62,9 @@ $source = isset($input['source']) ? $input['source'] : 'orders';
 $network_type = isset($input['network_type']) ? $input['network_type'] : null;
 
 // Debug logging
-error_log("Export CSV - Order IDs: " . json_encode($order_ids));
-error_log("Export CSV - Source: " . $source);
-error_log("Export CSV - Network Type: " . $network_type);
+error_log("Export XLSX - Order IDs: " . json_encode($order_ids));
+error_log("Export XLSX - Source: " . $source);
+error_log("Export XLSX - Network Type: " . $network_type);
 
 if (empty($order_ids)) {
     http_response_code(400);
@@ -125,30 +135,37 @@ try {
     
     $result = $stmt->get_result();
     
-    // Set headers for CSV download
+    // Set filename for XLSX download
     $filename_prefix = $source === 'agent_orders' ? 'agent_orders' : 'orders';
     if ($network_type) {
         $filename_prefix .= '_' . $network_type;
     }
-    $filename = $filename_prefix . '_export_' . date('Y-m-d_H-i-s') . '.csv';
+    $filename = $filename_prefix . '_export_' . date('Y-m-d_H-i-s') . '.xlsx';
     
-    header('Content-Type: text/tab-separated-values; charset=utf-8');
-    header('Content-Disposition: attachment; filename="' . $filename . '"');
-    header('Cache-Control: no-cache, no-store, must-revalidate');
-    header('Pragma: no-cache');
-    header('Expires: 0');
+    // Create new Spreadsheet object
+    $spreadsheet = new Spreadsheet();
+    $sheet = $spreadsheet->getActiveSheet();
     
-    // Create CSV content
-    $output = fopen('php://output', 'w');
+    // Set headers: Beneficiary Number, Size in GB, (empty), Size in GB
+    $sheet->setCellValue('A1', 'Beneficiary Number');
+    $sheet->setCellValue('B1', 'Size in GB');
+    $sheet->setCellValue('C1', '');
+    $sheet->setCellValue('D1', 'Size in GB');
     
-    // Add BOM for UTF-8 to ensure proper encoding in Excel
-    fprintf($output, chr(0xEF).chr(0xBB).chr(0xBF));
+    // Style header row
+    $headerStyle = [
+        'font' => [
+            'bold' => true,
+        ],
+        'fill' => [
+            'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+            'startColor' => ['rgb' => 'E0E0E0'],
+        ],
+    ];
+    $sheet->getStyle('A1:D1')->applyFromArray($headerStyle);
     
-    // Write CSV header: Beneficiary Number, Size in GB, Size in MB, (empty), Size in MB
-    // Use tab delimiter for better Excel compatibility
-    fputcsv($output, ['Beneficiary Number', 'Size in GB', 'Size in MB', '', 'Size in MB'], "\t");
-    
-    // Write data rows in the format: Beneficiary Number, Size in GB, Size in MB, (empty), Size in MB
+    // Write data rows
+    $rowIndex = 2;
     while ($row = $result->fetch_assoc()) {
         // Convert package size to GB and MB
         $package_size_gb = '';
@@ -170,22 +187,57 @@ try {
             }
         }
         
-        $csv_row = [
-            $row['beneficiary_number'], // Beneficiary Number (first column)
-            $package_size_gb, // Size in GB (second column)
-            $package_size_mb, // Size in MB (third column)
-            '', // Empty column (fourth column)
-            $package_size_mb // Size in MB again (fifth column)
-        ];
-        fputcsv($output, $csv_row, "\t"); // Use tab separator for Excel compatibility
+        // Write row data: Beneficiary Number, Size in GB, (empty), Size in GB
+        $sheet->setCellValue('A' . $rowIndex, $row['beneficiary_number']);
+        $sheet->setCellValue('B' . $rowIndex, $package_size_gb);
+        $sheet->setCellValue('C' . $rowIndex, '');
+        $sheet->setCellValue('D' . $rowIndex, $package_size_gb);
+        
+        $rowIndex++;
     }
     
-    fclose($output);
+    // Auto-size columns
+    foreach (range('A', 'D') as $col) {
+        $sheet->getColumnDimension($col)->setAutoSize(true);
+    }
+    
     $stmt->close();
     
+    // ✅ Write to temporary file first (more reliable than php://output)
+    $temp_file = sys_get_temp_dir() . DIRECTORY_SEPARATOR . uniqid('xlsx_export_', true) . '.xlsx';
+    $writer = new Xlsx($spreadsheet);
+    $writer->save($temp_file);
+
+    // ✅ Clear ALL output buffers before sending file
+    while (ob_get_level()) {
+        ob_end_clean();
+    }
+    
+    // ✅ Set headers (after file is created so we know the size)
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    header('Content-Length: ' . filesize($temp_file));
+    header('Cache-Control: no-cache, no-store, must-revalidate');
+    header('Pragma: no-cache');
+    header('Expires: 0');
+
+    // ✅ Read and output the file
+    readfile($temp_file);
+    
+    // ✅ Clean up temporary file
+    @unlink($temp_file);
+    
+    exit;
+    
 } catch (Exception $e) {
-    error_log("Export CSV Error: " . $e->getMessage());
+    // Clear any output before sending error
+    while (ob_get_level()) {
+        ob_end_clean();
+    }
+    
+    error_log("Export XLSX Error: " . $e->getMessage());
     http_response_code(500);
+    header('Content-Type: application/json');
     echo json_encode(['success' => false, 'message' => 'Export failed: ' . $e->getMessage()]);
+    exit;
 }
-?>

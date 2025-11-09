@@ -12,6 +12,7 @@ $contactPhone = $contactConfig->getContactPhone();
 $contactEmail = $contactConfig->getContactEmail();
 $businessAddress = $contactConfig->getBusinessAddress();
 $whatsappLink = $contactConfig->getWhatsAppLink();
+$whatsappGroupLink = $contactConfig->getWhatsAppGroupLink();
 ?>
 
     <!-- Modern Footer -->
@@ -26,37 +27,89 @@ $whatsappLink = $contactConfig->getWhatsAppLink();
                         <span class="text-xl font-bold mtn-display"><?= htmlspecialchars($companyName) ?></span>
                     </div>
                     <p class="text-gray-400 mb-4">Affordable data bundles for MTN, Telecel and AirtelTigo with instant delivery and 24/7 support.</p>
-                    <div class="flex space-x-4">
-                        <a href="<?= htmlspecialchars($whatsappLink) ?>" target="_blank" class="text-gray-400 hover:text-white transition-colors">
-                            <i class="fab fa-whatsapp text-xl"></i>
-                        </a>
+                    
+                    <!-- Social Media Links -->
+                    <div class="mb-4">
+                        <h4 class="text-white font-semibold mb-3">Follow Us</h4>
+                        <div class="flex space-x-4">
+                            <a href="https://www.facebook.com/escostores" target="_blank" rel="noopener noreferrer" 
+                               class="w-10 h-10 bg-blue-600 hover:bg-blue-700 rounded-full flex items-center justify-center text-white transition-colors"
+                               title="Facebook">
+                                <i class="fab fa-facebook-f"></i>
+                            </a>
+                            <a href="https://twitter.com/escostores" target="_blank" rel="noopener noreferrer"
+                               class="w-10 h-10 bg-sky-500 hover:bg-sky-600 rounded-full flex items-center justify-center text-white transition-colors"
+                               title="Twitter/X">
+                                <i class="fab fa-twitter"></i>
+                            </a>
+                            <a href="https://www.instagram.com/escostores" target="_blank" rel="noopener noreferrer"
+                               class="w-10 h-10 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 rounded-full flex items-center justify-center text-white transition-colors"
+                               title="Instagram">
+                                <i class="fab fa-instagram"></i>
+                            </a>
+                            <a href="https://www.linkedin.com/company/escostores" target="_blank" rel="noopener noreferrer"
+                               class="w-10 h-10 bg-blue-700 hover:bg-blue-800 rounded-full flex items-center justify-center text-white transition-colors"
+                               title="LinkedIn">
+                                <i class="fab fa-linkedin-in"></i>
+                            </a>
+                            <a href="<?= htmlspecialchars($whatsappLink) ?>" target="_blank" rel="noopener noreferrer"
+                               class="w-10 h-10 bg-green-500 hover:bg-green-600 rounded-full flex items-center justify-center text-white transition-colors"
+                               title="WhatsApp">
+                                <i class="fab fa-whatsapp"></i>
+                            </a>
+                            <a href="https://www.youtube.com/@escostores" target="_blank" rel="noopener noreferrer"
+                               class="w-10 h-10 bg-red-600 hover:bg-red-700 rounded-full flex items-center justify-center text-white transition-colors"
+                               title="YouTube">
+                                <i class="fab fa-youtube"></i>
+                            </a>
+                        </div>
                     </div>
                 </div>
 
                 <div>
                     <h3 class="font-bold text-lg mb-4 mtn-display">Quick Links</h3>
                     <ul class="space-y-2">
-                        <li><a href="bundle.php" class="text-gray-400 hover:text-white transition-colors">Buy Data Bundle</a></li>
-                        <li><a href="order-status.php" class="text-gray-400 hover:text-white transition-colors">Check Order Status</a></li>
                         <li><a href="login.php" class="text-gray-400 hover:text-white transition-colors">Login</a></li>
                     </ul>
                 </div>
 
                 <div>
-                    <h3 class="font-bold text-lg mb-4 mtn-display">Contact</h3>
+                    <h3 class="font-bold text-lg mb-4 mtn-display">Contact & Support</h3>
                     <ul class="space-y-2 text-gray-400">
                         <li class="flex items-center">
-                            <i class="fas fa-phone mr-2"></i>
-                            <?= htmlspecialchars($contactPhone) ?>
+                            <i class="fas fa-phone mr-2 text-green-400"></i>
+                            <a href="<?= htmlspecialchars($whatsappLink) ?>" target="_blank" rel="noopener noreferrer" 
+                               class="text-gray-400 hover:text-green-400 transition-colors hover:underline">
+                                <?= htmlspecialchars($contactPhone) ?>
+                            </a>
                         </li>
                         <li class="flex items-center">
-                            <i class="fas fa-envelope mr-2"></i>
-                            <?= htmlspecialchars($contactEmail) ?>
+                            <i class="fas fa-envelope mr-2 text-blue-400"></i>
+                            <a href="mailto:<?= htmlspecialchars($contactEmail) ?>" 
+                               class="text-gray-400 hover:text-blue-400 transition-colors hover:underline">
+                                <?= htmlspecialchars($contactEmail) ?>
+                            </a>
                         </li>
                         <li class="flex items-center">
-                            <i class="fas fa-map-marker-alt mr-2"></i>
-                            <?= htmlspecialchars($businessAddress) ?>
+                            <i class="fas fa-map-marker-alt mr-2 text-red-400"></i>
+                            <span><?= htmlspecialchars($businessAddress) ?></span>
                         </li>
+                        <li class="mt-4">
+                            <a href="<?= htmlspecialchars($whatsappLink) ?>" target="_blank" rel="noopener noreferrer"
+                               class="inline-flex items-center px-4 py-2 bg-green-500 hover:bg-green-600 text-white rounded-lg font-semibold transition-colors">
+                                <i class="fab fa-whatsapp mr-2 text-lg"></i>
+                                Chat on WhatsApp
+                            </a>
+                        </li>
+                        <?php if (!empty($whatsappGroupLink)): ?>
+                        <li class="mt-2">
+                            <a href="<?= htmlspecialchars($whatsappGroupLink) ?>" target="_blank" rel="noopener noreferrer"
+                               class="inline-flex items-center px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg font-semibold transition-colors">
+                                <i class="fas fa-users mr-2 text-lg"></i>
+                                Join WhatsApp Group
+                            </a>
+                        </li>
+                        <?php endif; ?>
                     </ul>
                 </div>
             </div>

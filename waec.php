@@ -111,6 +111,18 @@ if ($_POST && isset($_POST['customer_name']) && isset($_POST['phone_number']) &&
         color: #ffffff !important;
     }
     
+    /* Style select dropdown options with dark background */
+    select option {
+        background-color: rgba(17, 24, 39, 0.95) !important;
+        color: #ffffff !important;
+    }
+    
+    /* Style select element when open */
+    select {
+        background-color: rgba(17, 24, 39, 0.95) !important;
+        color: #ffffff !important;
+    }
+    
     .waec-gradient {
         background: linear-gradient(135deg, #10b981 0%, #059669 100%);
     }
@@ -250,11 +262,12 @@ if ($_POST && isset($_POST['customer_name']) && isset($_POST['phone_number']) &&
                             </label>
                             <select id="exam_type"
                                     name="exam_type"
-                                    class="w-full bg-white/10 border border-white/20 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all"
+                                    class="w-full bg-gray-900/90 border border-white/20 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all"
+                                    style="background-color: rgba(17, 24, 39, 0.95);"
                                     required>
-                                <option value="">Select Exam Type</option>
+                                <option value="" style="background-color: rgba(17, 24, 39, 0.95); color: #ffffff;">Select Exam Type</option>
                                 <?php foreach ($pricing as $exam_type => $price): ?>
-                                    <option value="<?= $exam_type ?>" data-price="<?= $price ?>">
+                                    <option value="<?= $exam_type ?>" data-price="<?= $price ?>" style="background-color: rgba(17, 24, 39, 0.95); color: #ffffff;">
                                         <?= $exam_type ?> - GHC <?= number_format($price, 2) ?> per voucher
                                     </option>
                                 <?php endforeach; ?>

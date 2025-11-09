@@ -46,3 +46,9 @@ INSERT IGNORE INTO `registration_fees` (`role`, `fee_amount`, `is_active`) VALUE
 -- Verify the setup
 SELECT * FROM `registration_fees` ORDER BY role;
 
+
+
+
+
+
+

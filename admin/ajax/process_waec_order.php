@@ -28,8 +28,8 @@ if (empty($pins_delivered)) {
     exit;
 }
 
-// Get order details first
-$stmt = $conn->prepare("SELECT * FROM waec_orders WHERE id = ? AND status IN ('paid', 'processing')");
+// Get order details first - allow processing orders with any status
+$stmt = $conn->prepare("SELECT * FROM waec_orders WHERE id = ?");
 $stmt->bind_param("i", $order_id);
 $stmt->execute();
 $result = $stmt->get_result();
@@ -37,7 +37,7 @@ $order = $result->fetch_assoc();
 $stmt->close();
 
 if (!$order) {
-    echo json_encode(['success' => false, 'message' => 'Order not found or cannot be processed']);
+    echo json_encode(['success' => false, 'message' => 'Order not found']);
     exit;
 }
 
@@ -56,9 +56,23 @@ try {
     
     // If pins are provided, mark them as used in the waec_pins table
     if (!empty($pins_delivered)) {
-        $pins_array = array_filter(array_map('trim', explode("\n", $pins_delivered)));
+        // Parse pins (format: SERIAL|PIN or SERIAL PIN or just PIN)
+        $pin_lines = preg_split('/[\n,\r]+/', $pins_delivered);
         
-        foreach ($pins_array as $pin_code) {
+        foreach ($pin_lines as $pin_entry) {
+            $pin_entry = trim($pin_entry);
+            if (empty($pin_entry)) continue;
+            
+            // Extract PIN code (12 digits)
+            $pin_code = '';
+            if (preg_match('/[\s\|]+(\d{12})$/', $pin_entry, $matches)) {
+                // Format: SERIAL|PIN or SERIAL PIN
+                $pin_code = $matches[1];
+            } elseif (preg_match('/^(\d{12})$/', $pin_entry)) {
+                // Just PIN
+                $pin_code = $pin_entry;
+            }
+            
             if (!empty($pin_code)) {
                 $pin_stmt = $conn->prepare("UPDATE waec_pins SET is_used = 1, order_id = ?, used_at = NOW() WHERE pin_code = ? AND is_used = 0");
                 $pin_stmt->bind_param("is", $order_id, $pin_code);
@@ -70,6 +84,23 @@ try {
     
     // Log the completion
     error_log("WAEC order completed: Order ID $order_id, Reference: " . $order['order_reference']);
+    
+    // Send notifications to customer
+    require_once '../../app/classes/WAECNotificationManager.php';
+    $notificationManager = new WAECNotificationManager($conn);
+    
+    $delivery_method = $order['delivery_method'] ?? 'both';
+    $notification_sent = $notificationManager->sendPinsToCustomer(
+        $order_id, 
+        $pins_delivered, 
+        $delivery_method
+    );
+    
+    if (!$notification_sent) {
+        error_log("WAEC notification sending failed for order ID: $order_id");
+    } else {
+        error_log("WAEC notifications sent successfully for order ID: $order_id");
+    }
     
     // Commit transaction
     $conn->commit();

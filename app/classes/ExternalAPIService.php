@@ -120,16 +120,59 @@ class ExternalAPIService {
             $reference = 'ORDER-' . time() . '-' . rand(100, 999);
         }
         
+        // Normalize phone number based on network requirements
+        // SPFastIT (AirtelTigo) requires: 233XXXXXXXXX format (no leading 0, no +)
+        // Other APIs may have different requirements, so we check the network
+        $normalizedPhone = $msisdn;
+        
+        // Only normalize for AirtelTigo (SPFastIT) - other networks keep original format
+        if ($network === 'airtel_tigo') {
+            // Remove any non-digit characters except +
+            $normalizedPhone = preg_replace('/[^0-9+]/', '', $normalizedPhone);
+            // If starts with 0, replace with 233 (Ghana country code)
+            if (substr($normalizedPhone, 0, 1) === '0') {
+                $normalizedPhone = '233' . substr($normalizedPhone, 1);
+            }
+            // If doesn't start with + or country code, add 233
+            if (!preg_match('/^(\+|233)/', $normalizedPhone)) {
+                $normalizedPhone = '233' . $normalizedPhone;
+            }
+            // Remove + if present (SPFastIT expects just numbers)
+            $normalizedPhone = str_replace('+', '', $normalizedPhone);
+        } else {
+            // For other networks (MTN, Telecel), keep original format but clean it
+            // Just remove non-digit characters except +, but don't force country code format
+            $normalizedPhone = preg_replace('/[^0-9+]/', '', $normalizedPhone);
+        }
+        
         // Replace placeholders in template
         $data = str_replace([
             '{phone}', '{package}', '{amount}', '{network}', '{payment_method}', '{order_id}', '{capacity}', '{mb}',
-            '{volume}', '{reference}', '{referrer}', '{webhook}'
+            '{volume}', '{reference}', '{referrer}', '{webhook}', '{api_key}'
         ], [
-            $msisdn, $capacityMb . 'MB', $capacityMb, $network, $paymentMethod, $localOrderId, $capacityGb, $capacityMb,
-            $capacityMb, $reference, $msisdn, ''
+            $normalizedPhone, $capacityMb . 'MB', $capacityMb, $network, $paymentMethod, $localOrderId, $capacityGb, $capacityMb,
+            $capacityMb, $reference, $normalizedPhone, '', $this->api_config['api_key'] ?? ''
         ], $template);
 
-        return json_decode($data, true);
+        // Try to decode as JSON first, if that fails, return as array (for form-encoded APIs)
+        $decoded = json_decode($data, true);
+        if (json_last_error() === JSON_ERROR_NONE) {
+            return $decoded;
+        } else {
+            // If not valid JSON, parse as key-value pairs (for form-encoded APIs like SPFastIT)
+            // Template should be in format: {"api_key": "{api_key}", "phone": "{phone}", "bundle_mb": "{mb}"}
+            // But if it's a string template, we'll parse it differently
+            parse_str($data, $parsed);
+            if (!empty($parsed)) {
+                return $parsed;
+            }
+            // Fallback: return as associative array with common fields
+            return [
+                'api_key' => $this->api_config['api_key'] ?? '',
+                'phone' => $normalizedPhone,
+                'bundle_mb' => $capacityMb
+            ];
+        }
     }
 
     private function makeApiCall($requestData) {
@@ -143,6 +186,30 @@ class ExternalAPIService {
             $headers[$key] = str_replace('{api_key}', $this->api_config['api_key'], $value ?? '');
         }
 
+        // Check if we should use form-encoded data (for APIs like SPFastIT)
+        $useFormEncoded = false;
+        $contentType = '';
+        foreach ($headers as $key => $value) {
+            if (strtolower($key) === 'content-type' && stripos($value, 'application/x-www-form-urlencoded') !== false) {
+                $useFormEncoded = true;
+                $contentType = $value;
+                break;
+            }
+        }
+
+        // Prepare POST data
+        if ($useFormEncoded) {
+            // Use form-encoded data
+            $postData = http_build_query($requestData);
+        } else {
+            // Use JSON (default)
+            $postData = json_encode($requestData);
+            // Ensure Content-Type is set for JSON if not already set
+            if (empty($headers['Content-Type']) && empty($headers['content-type'])) {
+                $headers['Content-Type'] = 'application/json';
+            }
+        }
+
         $ch = curl_init();
         curl_setopt_array($ch, [
             CURLOPT_URL => $endpoint,
@@ -150,7 +217,7 @@ class ExternalAPIService {
             CURLOPT_TIMEOUT => $timeout,
             CURLOPT_CUSTOMREQUEST => $method,
             CURLOPT_HTTPHEADER => $this->formatHeaders($headers),
-            CURLOPT_POSTFIELDS => json_encode($requestData),
+            CURLOPT_POSTFIELDS => $postData,
             CURLOPT_SSL_VERIFYPEER => false,
             CURLOPT_SSL_VERIFYHOST => false,
         ]);
@@ -180,7 +247,15 @@ class ExternalAPIService {
         
         // Check response based on configured success field
         $successField = $this->api_config['response_success_field'];
-        $isSuccess = isset($responseData[$successField]) ? (bool)$responseData[$successField] : ($httpCode >= 200 && $httpCode < 300);
+        
+        // Handle different success field formats
+        if ($successField === 'status') {
+            // For SPFastIT API: status can be "success" or "error" (string)
+            $isSuccess = isset($responseData[$successField]) && strtolower($responseData[$successField]) === 'success';
+        } else {
+            // For other APIs: boolean or numeric success field
+            $isSuccess = isset($responseData[$successField]) ? (bool)$responseData[$successField] : ($httpCode >= 200 && $httpCode < 300);
+        }
 
         // Enhanced error handling for AT orders
         $errorMessage = null;

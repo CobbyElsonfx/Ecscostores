@@ -173,7 +173,7 @@ $page_description = 'Manage and monitor all orders across the platform';
                         </div>
                         <p class="text-sm text-gray-600 mt-2">
                             <i class="fas fa-info-circle mr-1"></i>
-                            Each network tab has its own "Export Selected (CSV)" button. Use the individual network export buttons to export orders from specific networks.
+                            Each network tab has its own "Export Selected (Excel)" button. Use the individual network export buttons to export orders from specific networks.
                         </p>
                     </div>
 
@@ -313,7 +313,7 @@ $page_description = 'Manage and monitor all orders across the platform';
                                         ?>
                                     </span>
                                     <button onclick="exportSelectedAgentOrders('mtn', this)" class="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded text-sm">
-                        <i class="fas fa-download mr-2"></i>Export Selected (CSV)
+                        <i class="fas fa-download mr-2"></i>Export Selected (Excel)
                     </button>
                 </div>
             </div>
@@ -389,7 +389,7 @@ $page_description = 'Manage and monitor all orders across the platform';
                                         ?>
                                     </span>
                                     <button onclick="exportSelectedAgentOrders('telecel', this)" class="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded text-sm">
-                                        <i class="fas fa-download mr-2"></i>Export Selected (CSV)
+                                        <i class="fas fa-download mr-2"></i>Export Selected (Excel)
                                     </button>
                                 </div>
                             </div>
@@ -465,7 +465,7 @@ $page_description = 'Manage and monitor all orders across the platform';
                                         ?>
                                     </span>
                                     <button onclick="exportSelectedAgentOrders('airtel_tigo', this)" class="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded text-sm">
-                                        <i class="fas fa-download mr-2"></i>Export Selected (CSV)
+                                        <i class="fas fa-download mr-2"></i>Export Selected (Excel)
                                     </button>
                                 </div>
                             </div>
@@ -541,7 +541,7 @@ $page_description = 'Manage and monitor all orders across the platform';
                                         ?>
                                     </span>
                                     <button onclick="exportSelectedAgentOrders('big_time', this)" class="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded text-sm">
-                                        <i class="fas fa-download mr-2"></i>Export Selected (CSV)
+                                        <i class="fas fa-download mr-2"></i>Export Selected (Excel)
                                     </button>
                                 </div>
                             </div>
@@ -802,7 +802,7 @@ $page_description = 'Manage and monitor all orders across the platform';
             if (response.ok) {
                 // Get filename from Content-Disposition header
                 const contentDisposition = response.headers.get('Content-Disposition');
-                let filename = 'agent_orders_export.csv';
+                let filename = 'agent_orders_export.xlsx';
                 if (contentDisposition) {
                     const filenameMatch = contentDisposition.match(/filename="(.+)"/);
                     if (filenameMatch) {
@@ -869,7 +869,7 @@ $page_description = 'Manage and monitor all orders across the platform';
             if (response.ok) {
                 // Get filename from Content-Disposition header
                 const contentDisposition = response.headers.get('Content-Disposition');
-                let filename = 'orders_export.csv';
+                let filename = 'orders_export.xlsx';
                 if (contentDisposition) {
                     const filenameMatch = contentDisposition.match(/filename="(.+)"/);
                     if (filenameMatch) {

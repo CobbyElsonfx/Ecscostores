@@ -1,0 +1,74 @@
+<?php
+// Process Subscription Order AJAX Endpoint
+require_once '../../config.php';
+
+header('Content-Type: application/json');
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    echo json_encode(['success' => false, 'message' => 'Invalid request method']);
+    exit;
+}
+
+if (!isset($_POST['action']) || $_POST['action'] !== 'process_order') {
+    echo json_encode(['success' => false, 'message' => 'Invalid action']);
+    exit;
+}
+
+if (!isset($_POST['order_id']) || !is_numeric($_POST['order_id'])) {
+    echo json_encode(['success' => false, 'message' => 'Invalid order ID']);
+    exit;
+}
+
+$order_id = intval($_POST['order_id']);
+
+// Get order details first
+$stmt = $conn->prepare("SELECT * FROM subscription_orders WHERE id = ? AND status IN ('paid', 'processing')");
+$stmt->bind_param("i", $order_id);
+$stmt->execute();
+$result = $stmt->get_result();
+$order = $result->fetch_assoc();
+$stmt->close();
+
+if (!$order) {
+    echo json_encode(['success' => false, 'message' => 'Order not found or cannot be processed']);
+    exit;
+}
+
+// Start transaction
+$conn->begin_transaction();
+
+try {
+    // Update order status to completed
+    $update_stmt = $conn->prepare("UPDATE subscription_orders SET status = 'completed', delivery_status = 'sent', updated_at = NOW() WHERE id = ?");
+    $update_stmt->bind_param("i", $order_id);
+    
+    if (!$update_stmt->execute()) {
+        throw new Exception("Failed to update order: " . $update_stmt->error);
+    }
+    $update_stmt->close();
+    
+    // Log the completion
+    error_log("Subscription order completed: Order ID $order_id, Reference: " . $order['order_reference']);
+    
+    // Commit transaction
+    $conn->commit();
+    
+    echo json_encode([
+        'success' => true,
+        'message' => 'Order marked as completed successfully. Please deliver credentials to customer.',
+        'order_id' => $order_id
+    ]);
+    
+} catch (Exception $e) {
+    // Rollback transaction
+    $conn->rollback();
+    
+    error_log("Error processing subscription order: " . $e->getMessage());
+    
+    echo json_encode([
+        'success' => false,
+        'message' => 'Error processing order: ' . $e->getMessage()
+    ]);
+}
+?>
+
